@@ -1,12 +1,12 @@
-# 0. Сводный путеводитель: от чистого сервера до продакшена (Tachyon-UI v0.4.12)
+# 0. Сводный путеводитель: от чистого сервера до продакшена (Tachyon-UI v0.4.14)
 
 [English version](../en/00-complete-guide.md) | [К оглавлению](../../README.ru.md) | [Полный справочник UI](./11-ui-every-tab-and-button-guide.md) | [Каталог 27 протоколов](./protocols/README.md)
 
-Этот документ объединяет всю архитектуру **Tachyon-UI `v0.4.12`** в единую карту внедрения: от первого входа после установки на чистом VPS до мультинодового кластера `Master → Child`, роутерных подписок `Tachyon 2.0`, встроенного `SmartDNS v2 / GeoHide` и коммерческого сервиса через Telegram-бота.
+Этот документ объединяет всю архитектуру **Tachyon-UI `v0.4.14`** в единую карту внедрения: от первого входа после установки на чистом VPS до единого мультинодового кластера `Master ↔ Child`, роутерных подписок `Tachyon 2.0`, встроенного `SmartDNS v2 / GeoHide`, **Packet Strategy Fuzzer**, **AI Doctor v3.0** и коммерческого сервиса через Telegram-бота.
 
 > **Новые исчерпывающие справочники:**
 > - [Полный справочник по всем вкладкам, кнопкам и модалкам UI](./11-ui-every-tab-and-button-guide.md) — точное описание каждого элемента управления, модальных окон, горячих клавиш и режимов интерфейса.
-> - [Каталог 27 протокольных гайдов](./protocols/README.md) — технические паспорта каждого протокола в `tachyon-ui v0.4.12` + `tachyon-core 0.6.9` (включая [01. TewFai](./protocols/01-tewfai.md), [02. VLESS](./protocols/02-vless.md), [03. Hysteria2](./protocols/03-hysteria2.md), [04. TUIC](./protocols/04-tuic.md), [08. AnyTLS](./protocols/08-anytls.md), [11. MASQUE](./protocols/11-masque.md), [21. WireGuard](./protocols/21-wireguard.md), [22. AmneziaWG](./protocols/22-amneziawg.md), [24. Desync](./protocols/24-desync.md), [27. Балансировщики и Chain](./protocols/27-balancers-and-chain.md)).
+> - [Каталог 27 протокольных гайдов](./protocols/README.md) — технические паспорта каждого протокола в `tachyon-ui v0.4.14` + `tachyon-core 0.6.9` (включая [01. TewFai](./protocols/01-tewfai.md), [02. VLESS](./protocols/02-vless.md), [03. Hysteria2](./protocols/03-hysteria2.md), [04. TUIC](./protocols/04-tuic.md), [08. AnyTLS](./protocols/08-anytls.md), [11. MASQUE](./protocols/11-masque.md), [21. WireGuard](./protocols/21-wireguard.md), [22. AmneziaWG](./protocols/22-amneziawg.md), [24. Desync](./protocols/24-desync.md), [27. Балансировщики и Chain](./protocols/27-balancers-and-chain.md)).
 
 ![Экран входа Tachyon-UI](../images/ru/01-login.png)
 
@@ -14,9 +14,9 @@
 
 ---
 
-## 1. Архитектура платформы `v0.4.12`
+## 1. Архитектура платформы `v0.4.14`
 
-В `Tachyon-UI v0.4.12` панель управления, движок `tachyon-core`, DNS/SNI-прокси `SmartDNS v2`, веб-маскировка `SiteEngine` и кластерный контроллер работают внутри единого статического Rust-бинарника, а при необходимости закрываются внешним фронтендом `Unified 443 Front (NGINX + Core)` на единственном публичном порту `443` TCP/UDP.
+В `Tachyon-UI v0.4.14` панель управления, движок `tachyon-core`, DNS/SNI-прокси `SmartDNS v2`, веб-маскировка `SiteEngine` и контроллер единого кластера `Master ↔ Child` работают внутри единого статического Rust-бинарника, а при необходимости закрываются внешним фронтендом `Unified 443 Front (NGINX + Core)` на единственном публичном порту `443` TCP/UDP.
 
 ```mermaid
 flowchart LR
@@ -32,7 +32,7 @@ flowchart LR
         SITE["SiteEngine + Loopback Masquerade (:18080)"]
     end
 
-    subgraph MASTER["Узел Master (Tachyon-UI v0.4.12)"]
+    subgraph MASTER["Узел Master (Tachyon-UI v0.4.14)"]
         PANEL["Веб-панель + REST API + TG-бот / Mini App"]
         CORE_M["tachyon-core (L7 127.0.0.1 + REALITY + UDP :443 Hy2/TUIC)"]
         SDNS["SmartDNS v2 (:53 / DoH / DoT + SNI-прокси)"]
@@ -61,12 +61,13 @@ flowchart LR
     SDNS -->|"выход direct / socks5 / Child-мост"| CORE_C
 ```
 
-### Ключевые обновления `v0.4.12`
+### Ключевые обновления `v0.4.14`
 
-- **TewFai REALITY пресеты и QUIC-носитель:** добавлены готовые пресеты (`TewFai REALITY Multi-Carrier`, `TewFai REALITY TCP Stealth`, `TewFai REALITY Video Stream + PQC`, `TewFai TLS + Свой домен`). На сервере REALITY защищает TCP-носитель, а при включённом QUIC-носителе клиентский экспорт автоматически добавляет `quic.tls` с `alpn: ["h3"]` и поддержкой обфускации `salamander` / `gecko`. Подробнее — [01. TewFai](./protocols/01-tewfai.md).
-- **SmartDNS DoH для роутеров:** в блоке «Быстрое подключение» и на Шаге 4 Мастера SmartDNS добавлена кнопка **«Без https://»** (`domain.tld/dns-query?...`) для прямой вставки в прошивки Keenetic и OpenWrt без дублирования схемы URL. Подробнее — [Глава 8](08-smartdns-geohide-guide.md).
-- **Автоматическая миграция Desync:** панель автоматически очищает устаревшие параметры (заменяет `udp_fake_packets` на `udp_fake` / `quic_desync` / `udp_repeats`, переводит `disorder_tls` в `fake_disorder`, удаляет `fooling: "none"` и `fake_ttl: 0`) в соответствии со строгой схемой `tachyon-core 0.6.9`. Подробнее — [24. Desync](./protocols/24-desync.md).
-- **Единое управление и 16 тем:** глобальная палитра команд (`Ctrl+K`), нижний поток соединений (**Live Connections Dock**, `` Ctrl+` ``), режим скрытия приватных данных (`Alt+P`), быстрый инвайт в 1 клик и редактор пользовательских тем.
+- **Единое управление кластером `Master ↔ Child` и Мастер подключения:** постоянный переключатель серверов в шапке и мобильном меню, кнопка **«Управлять»** во вкладке `#nodes`, синий контекст-баннер с быстрым переключением дочерних нод, статусом/рестартом ядра и бейджами `Master` на глобальных вкладках через прозрачный прокси `/api/nodes/:id/proxy/*`. 4-шаговый Мастер кластера поддерживает авто-установку по SSH (`--init-child`, выбор стартового инбаунда, авто-фаервол) и подключение готовых панелей с авто-назначением ролей (`master` / `child`).
+- **Сквозной IPv6 и TLS-пиннинг:** ноды кластера и установщик поддерживают адреса `[ipv6]:port`, режим `curl -g` и `curl -6` fallback, опцию `tls_insecure` для self-signed сертификатов и пиннинг по отпечатку `SHA-256` (`tls_cert_sha256`).
+- **Packet Strategy Fuzzer и AI Doctor v3.0:** в меню «Инструменты» и на дашборде доступны подбор DPI-стратегий `desync` (анализ Stage 0 и рейтинг стратегий в песочнице ядра) и **AI Doctor v3.0** (диагностика 6 подсистем по 14 проверкам, 1-click исправления с откатом, RAG-база и LLM-чат).
+- **Раздельные лимиты подписок HWID и IP:** независимые ограничения привязанных устройств (`device_limit`) и одновременных уникальных IP в ядре (`ip_limit` + `ip_limit_explicit`) с синхронизацией на дочерние серверы, а также выровненные цвета графика скорости (`↓ Download` — зелёный, `↑ Upload` — синий).
+- **TewFai REALITY, SmartDNS DoH и Desync:** готовые пресеты `TewFai REALITY` с автоматическим `quic.tls`, кнопка **«Без https://»** для роутеров, автоматическая миграция параметров `desync` под `tachyon-core 0.6.9`, глобальная палитра команд (`Ctrl+K`), **Live Connections Dock** (`` Ctrl+` ``), режим приватности (`Alt+P`) и 16 тем.
 
 ### Навигатор по разделам документации (`01..11` и `protocols/`)
 
@@ -87,7 +88,7 @@ flowchart LR
 
 ---
 
-## 2. Пошаговые чеклисты для 5 типовых сценариев
+## 2. Пошаговые чеклисты для 6 типовых сценариев
 
 Выберите сценарий, который соответствует вашей задаче, и проходите пункты по порядку — каждый шаг ведёт в профильную главу документации.
 
@@ -105,7 +106,7 @@ flowchart LR
 
 Подходит, когда у вас несколько собственных VPS (`node-de.example.com` `198.51.100.20`, `relay.example.com` `203.0.113.30`) и нужна единая управляемая подписка + каскадные релеи без стороннего гранта.
 
-- [ ] **Шаг 1. Подготовка `Master` и `Child` серверов.** Разверните `Tachyon-UI v0.4.12` на каждом сервере. На каждом дочернем узле откройте **Настройки → Кластерный API (Master → Child API)** и скопируйте `node_api_token` и `instance_id`. → [Глава 5](05-protocols-nodes-and-tgbot.md), [Глава 7](07-full-setup-and-cluster-guide.md)
+- [ ] **Шаг 1. Подготовка `Master` и `Child` серверов.** Разверните `Tachyon-UI v0.4.14` на каждом сервере (или поручите установку новому 4-шаговому Мастеру кластера по SSH). На готовом дочернем узле скопируйте `node_api_token` из **Настройки → Кластерный API (Master → Child API)**. → [Глава 1](01-installation-and-cli.md), [Глава 5](05-protocols-nodes-and-tgbot.md), [Глава 7](07-full-setup-and-cluster-guide.md)
 - [ ] **Шаг 2. Регистрация Child на Master (`#nodes`).** На `Master` добавьте локации с типом **`managed_tachyon_node`**, выберите роль (`direct`, `hybrid` или `relay`) и при необходимости включите **`auto_export_outbounds`**, чтобы все инбаунды Child автоматически появились в `#outbounds` на Master. → [Глава 5](05-protocols-nodes-and-tgbot.md)
 - [ ] **Шаг 3. Управление инбаундами и странами.** В `#inbounds` переключайтесь на нужную Child-ноду, размечайте коды стран и проверяйте статус служебного туннеля **`cluster-link-*`** (в таблице подписок помечен бейджем `Master → Child · ∞` без HWID-ограничений). → [Глава 3](03-subscriptions-and-covert-knock.md), [Глава 5](05-protocols-nodes-and-tgbot.md)
 - [ ] **Шаг 4. Зеркалирование подписок и лимитов.** Убедитесь, что синхронизация передаёт `sub_configs`, `device_limit` и HWID-устройства на Child-панель; живой счётчик `Онлайн сейчас: N IP` в таблице и 360°-инспекторе агрегирует активные сессии. → [Глава 3](03-subscriptions-and-covert-knock.md)
@@ -138,46 +139,63 @@ flowchart LR
 - [ ] **Шаг 3. Настройка бота и тарифов (`#tgbot`).** Укажите токен бота, `admin_tg_ids`, параметры триала, реферальную программу, способы оплаты (СБП, платёжная ссылка, `@CryptoBot`, Telegram Stars) и тарифную сетку (привязанную к профилям подписок). → [Глава 5](05-protocols-nodes-and-tgbot.md)
 - [ ] **Шаг 4. Ваучеры и проверка в Live-симуляторе.** Сгенерируйте партию ваучеров для `/redeem`, протестируйте сценарий покупки в **Интерактивном предпросмотре бота (Live-симулятор)** и включите автобэкапы и алерты администратору (`auto_backup_hours`, Zero-Traffic Watchdog). → [Глава 5](05-protocols-nodes-and-tgbot.md)
 
+### Сценарий 6. Единый кластер `Master ↔ Child` через Мастер подключения (`v0.4.14`)
+
+Подходит, когда нужно за несколько минут объединить новые чистые VPS (IPv4 или IPv6) и готовые панели `Tachyon-UI` в единую консоль управления без ручного копирования конфигов.
+
+- [ ] **Шаг 1. Запуск 4-шагового Мастера кластера.** Откройте выпадающий список серверов в топбаре (`+ Мастер подключения сервера...`), кнопку **Мастер кластера / SSH** на дашборде или вкладку **Ноды (`#nodes`) → Мастер подключения сервера**. На Шаге 1 выберите сценарий: *Установка на чистый VPS по SSH*, *Подключение существующей панели* или *Настройка роли текущей панели*. → [Глава 1](01-installation-and-cli.md)
+- [ ] **Шаг 2. SSH авто-установка или подключение IPv6-панели.** Для нового VPS укажите хост (поддерживаются IPv4, домены и `[ipv6]`), порт, SSH-логин/пароль или приватный ключ и выберите стартовый инбаунд (`quick-preset`) — панель сама загрузит бинарник, откроет порты, запустит `--init-child` и переведёт себя в роль `Master`. Для готовой панели введите URL (например `https://[2001:db8::1]:2053`), `node_api_token`, настройте при необходимости `tls_insecure` или SHA-256 пин сертификата и нажмите **«Проверить связь»**.
+- [ ] **Шаг 3. Переключение контекста (`Управлять`).** В списке `#nodes` нажмите **«Управлять»** на нужной ноде или выберите её в селекторе шапки — появится синий контекст-баннер с быстрым переключением дочерних узлов и управлением ядром через `/api/nodes/:id/proxy/*`, а глобальные вкладки отметятся бейджами `Master`.
+- [ ] **Шаг 4. Подбор DPI-стратегий и проверка AI Doctor.** При необходимости запустите **Packet Strategy Fuzzer** (`Инструменты → Подбор DPI-стратегий`) для тестирования `desync`-стратегий и **AI Doctor v3.0** для комплексной диагностики 6 подсистем и 1-click исправлений.
+
 ---
 
-## 3. Полная карта экранов и документация (`34 экрана`)
+## 3. Полная карта экранов и документация (`42 экрана`)
 
 | № | Экран / Модальное окно | Скриншот | Что здесь настраивается | Профильная глава |
 | :---: | :--- | :--- | :--- | :--- |
-| 1 | Экран входа | `01-login.png` | Аутентификация администратора (`sid` cookie, нейтральный HTTP-профиль) | [Глава 1](01-installation-and-cli.md), [Глава 2](02-stealth-web-domain-tls.md) |
-| 2 | Главный дашборд (`#dashboard`) | `02-dashboard.png` | График RX/TX, память/Uptime/RSS, карточка `tachyon-lists` (`.trs`), онлайн-клиенты и сводка протоколов | [Глава 1](01-installation-and-cli.md), [Глава 6](06-diagnostics-privacy-and-api.md) |
-| 3 | Live Connections Dock (`Ctrl+\``) | `03-live-connections-dock.png` | Нижний живой поток активных соединений с фильтром по домену, клиенту, IP и выходу | [Глава 6](06-diagnostics-privacy-and-api.md) |
-| 4 | Список входящих (`#inbounds`) | `04-inbounds-list.png` | Группы стран, индикаторы внешнего фронта `:443 TLS`, переключатель серверов `Master / Child` | [Глава 5](05-protocols-nodes-and-tgbot.md) |
-| 5 | Конструктор инбаунда и пресеты | `05-inbound-modal-presets.png` | Быстрые пресеты протоколов, генераторы ключей, параметры TLS/REALITY и транспортов | [Глава 5](05-protocols-nodes-and-tgbot.md), [Глава 9](09-protocols-encyclopedia.md) |
-| 6 | Входящий `TewFai Multi-Carrier` | `06-inbound-tewfai-multi.png` | Носители `quic`/`tcp`/`http`, `salamander`/`gecko`, `xhttp`, `desync`, `sni_pool`, `server_ports`, `handover` | [Глава 5](05-protocols-nodes-and-tgbot.md), [Глава 9](09-protocols-encyclopedia.md) |
-| 7 | Массовая разметка стран | `07-inbound-batch-country.png` | Выделение `Shift+Click`, пакетное назначение ISO-кода страны, включение/отключение без рестарта ядра | [Глава 5](05-protocols-nodes-and-tgbot.md) |
-| 8 | Пул исходящих (`#outbounds`) | `08-outbounds-pool.png` | Список исходящих драйверов, экспорт с Child-нод, 1-Click WARP/MASQUE, L7-проверки задержек | [Глава 4](04-balancers-chain-and-routes.md), [Глава 5](05-protocols-nodes-and-tgbot.md) |
-| 9 | Редактор исходящего `TewFai` | `09-outbound-tewfai-editor.png` | Тонкая настройка клиентского исходящего `TewFai`, `server_ports` и таймаутов `handover` | [Глава 5](05-protocols-nodes-and-tgbot.md), [Глава 9](09-protocols-encyclopedia.md) |
-| 10 | Список подписок (`#subs`) | `10-subscriptions-list.png` | Поиск, срезы (`Онлайн сейчас`, `Anti-Share`, истёкшие), `cluster-link-*` с бейджем `Master → Child · ∞` | [Глава 3](03-subscriptions-and-covert-knock.md) |
-| 11 | Редактор подписки: «Узлы» | `11-sub-modal-nodes.png` | Отбор локальных инбаундов, личных Child-нод, фильтры по странам/стекам и переименование `sub_id` | [Глава 3](03-subscriptions-and-covert-knock.md) |
-| 12 | Редактор подписки: «Балансировщики» | `12-sub-modal-balancers.png` | Все 12 режимов `urltest`, страновые `auto-*`, `selector`, `chain`, `tiers`, `sticky_hash`, `quota_mib` | [Глава 4](04-balancers-chain-and-routes.md) |
-| 13 | Редактор подписки: «Лимиты и устройства» | `13-sub-modal-devices-limits.png` | `device_limit`, `strict_hwid`, квота ГБ, стратегия сброса трафика, On-Hold и список HWID-устройств | [Глава 3](03-subscriptions-and-covert-knock.md) |
-| 14 | Редактор подписки: «Точки входа (CDN)» | `14-sub-modal-hosts-cdn.png` | Дополнительные или замещающие хосты (IP/домен, порт, SNI, Host) для CDN и релеев | [Глава 3](03-subscriptions-and-covert-knock.md) |
-| 15 | Редактор подписки: «Рулсеты и трафик нод» | `15-sub-modal-node-rules.png` | Привязка нод к `.trs` и портам (`only_this` / `prefer_node`), пресеты, `strict_routing_only` | [Глава 3](03-subscriptions-and-covert-knock.md), [Глава 4](04-balancers-chain-and-routes.md) |
-| 16 | Боковой 360°-инспектор подписки | `16-sub-drawer-360.png` | Живой онлайн (`Онлайн сейчас: N IP`), сброс сессий, `Happ Routing`, выбор профиля, HWID-отвязка | [Глава 3](03-subscriptions-and-covert-knock.md) |
-| 17 | Ссылки / Knock / OpenWrt 1-Click / QR | `17-sub-links-covert-knock.png` | Полиморфные URL, прямой экспорт по форматам, Covert Knock (временный/постоянный), OpenWrt 1-Click и QR | [Глава 3](03-subscriptions-and-covert-knock.md), [Глава 10](10-tachyon-router-subscription-guide.md) |
-| 18 | Инспектор заголовков | `18-sub-header-inspector.png` | Симулятор `User-Agent`, матрица форматов (`tachyon`, `singbox`, `clash`, `base64`, `html`) и `Routing` JSON | [Глава 3](03-subscriptions-and-covert-knock.md) |
-| 19 | Профили подписок | `19-sub-profiles.png` | Готовые пресеты правил маршрутизации, лимитов и `Happ Routing` с привязкой к подпискам и тарифам | [Глава 3](03-subscriptions-and-covert-knock.md) |
-| 20 | Карта потока трафика (`#routes`) | `20-routes-topology.png` | Интерактивная 3-колоночная топология «Инбаунд → Правило / `.trs` → Выход» и `udp_nat_mode`/`smart_queue` | [Глава 4](04-balancers-chain-and-routes.md) |
-| 21 | Симулятор маршрутов (`#routes`) | `21-routes-simulator.png` | 2-уровневая симуляция (клиент + сервер) и трассировка цели в живом ядре `tachyon-core` | [Глава 4](04-balancers-chain-and-routes.md) |
-| 22 | Мультиноды и кластер (`#nodes`) | `22-nodes-cluster.png` | Управление `managed_tachyon_node`, `tachyon_node`, `auto_export_outbounds` и Health-Check | [Глава 5](05-protocols-nodes-and-tgbot.md), [Глава 7](07-full-setup-and-cluster-guide.md) |
-| 23 | Инспектор ноды и каскад | `23-node-drawer-cascade.png` | Трафик инбаунда, цепочка выхода (`relay`), быстрая смена SNI/страны и настройка `.trs`-политики | [Глава 5](05-protocols-nodes-and-tgbot.md) |
-| 24 | SmartDNS / GeoHide (`#smartdns`) | `24-smartdns-overview.png` | DNS `:53`, DoH `/dns-query`, DoT `:853`, SNI-прокси `:443/:80`, списки, AdBlock и живой лог | [Глава 8](08-smartdns-geohide-guide.md) |
-| 25 | Мастер настройки SmartDNS | `25-smartdns-wizard.png` | 4-шаговая пошаговая настройка портов, пресетов, выхода (`direct`/`socks5`/Child) и устройств | [Глава 8](08-smartdns-geohide-guide.md) |
-| 26 | Бот и Биллинг (`#tgbot`) | `26-tgbot-billing.png` | Токен бота, платёжные шлюзы, тарифная сетка, промокоды, ваучеры `/redeem` и Live-симулятор | [Глава 5](05-protocols-nodes-and-tgbot.md) |
-| 27 | Мастер маскировки: Шаг 1 (Сайт) | `27-wizard-site-masking.png` | Выбор 6 шаблонов `SiteEngine` или `.zip` до 15 МБ, живой предпросмотр, активный Honeypot | [Глава 2](02-stealth-web-domain-tls.md) |
-| 28 | Мастер маскировки: Шаг 2 (`Unified 443`) | `28-wizard-domain-unified443.png` | 5 профилей домена, `Unified 443 Front`, ACME HTTP-01 / Cloudflare DNS-01, сниппеты NGINX/Caddy | [Глава 2](02-stealth-web-domain-tls.md) |
-| 29 | Мастер маскировки: Шаги 3–4 (Аудит) | `29-wizard-stealth-audit.png` | Секретный `web_base_path`, Covert Knock, фильтр сканеров и 9-критериальный `Self-Audit` (`0–100`) | [Глава 2](02-stealth-web-domain-tls.md) |
-| 30 | Настройки, файрвол и темы (`#settings`) | `30-settings-firewall-themes.png` | Порт панели, `auto_firewall_enabled`, конструктор 16 тем, учётные данные, грант и `Cluster API` | [Глава 1](01-installation-and-cli.md), [Глава 2](02-stealth-web-domain-tls.md) |
-| 31 | Снапшоты и откат в 1 клик | `31-snapshots-rollback.png` | Кольцевой буфер до 10 ревизий (`snapshots.json`), ручные точки сохранения и мгновенный откат | [Глава 1](01-installation-and-cli.md) |
-| 32 | Консоль диагностики ядра | `32-core-diagnostics.png` | 5 вкладок Runtime API: соединения, Health & Аномалии, Failover & Прокси, журналы и память | [Глава 6](06-diagnostics-privacy-and-api.md) |
-| 33 | Режим приватности (`Alt+P`) | `33-privacy-mask-alt-p.png` | Маскирование IP, доменов, ключей, токенов и секретных URL во всём интерфейсе для скриншотов | [Глава 6](06-diagnostics-privacy-and-api.md) |
-| 34 | Палитра команд (`Ctrl+K`) | `34-command-palette.png` | Быстрый вызов переходов `Alt+1..9`, мастеров, диагностики, снапшотов и инструментов панели | [Глава 6](06-diagnostics-privacy-and-api.md) |
+| 1 | Экран входа | `../images/ru/01-login.png` | Аутентификация администратора (`sid` cookie, нейтральный HTTP-профиль) | [Глава 1](01-installation-and-cli.md), [Глава 2](02-stealth-web-domain-tls.md) |
+| 2 | Главный дашборд (`#dashboard`) | `../images/ru/02-dashboard.png` | График RX/TX (зелёный `↓ Download`, синий `↑ Upload`), переключатель кластера, быстрые кнопки Fuzzer / AI Doctor / Мастера, память/Uptime/RSS, `.trs` | [Глава 1](01-installation-and-cli.md), [Глава 6](06-diagnostics-privacy-and-api.md) |
+| 3 | Live Connections Dock (`Ctrl+\``) | `../images/ru/03-live-connections-dock.png` | Нижний живой поток активных соединений с фильтром по домену, клиенту, IP и выходу | [Глава 6](06-diagnostics-privacy-and-api.md) |
+| 4 | Список входящих (`#inbounds`) | `../images/ru/04-inbounds-list.png` | Группы стран, индикаторы внешнего фронта `:443 TLS`, переключатель серверов `Master / Child` | [Глава 5](05-protocols-nodes-and-tgbot.md) |
+| 5 | Конструктор инбаунда и пресеты | `../images/ru/05-inbound-modal-presets.png` | Быстрые пресеты протоколов, генераторы ключей, параметры TLS/REALITY и транспортов | [Глава 5](05-protocols-nodes-and-tgbot.md), [Глава 9](09-protocols-encyclopedia.md) |
+| 6 | Входящий `TewFai Multi-Carrier` | `../images/ru/06-inbound-tewfai-multi.png` | Носители `quic`/`tcp`/`http`, `salamander`/`gecko`, `xhttp`, `desync`, `sni_pool`, `server_ports`, `handover` | [Глава 5](05-protocols-nodes-and-tgbot.md), [Глава 9](09-protocols-encyclopedia.md) |
+| 7 | Массовая разметка стран | `../images/ru/07-inbound-batch-country.png` | Выделение `Shift+Click`, пакетное назначение ISO-кода страны, включение/отключение без рестарта ядра | [Глава 5](05-protocols-nodes-and-tgbot.md) |
+| 8 | Пул исходящих (`#outbounds`) | `../images/ru/08-outbounds-pool.png` | Список исходящих драйверов, экспорт с Child-нод, 1-Click WARP/MASQUE, L7-проверки задержек | [Глава 4](04-balancers-chain-and-routes.md), [Глава 5](05-protocols-nodes-and-tgbot.md) |
+| 9 | Редактор исходящего `TewFai` | `../images/ru/09-outbound-tewfai-editor.png` | Тонкая настройка клиентского исходящего `TewFai`, `server_ports` и таймаутов `handover` | [Глава 5](05-protocols-nodes-and-tgbot.md), [Глава 9](09-protocols-encyclopedia.md) |
+| 10 | Список подписок (`#subs`) | `../images/ru/10-subscriptions-list.png` | Поиск, срезы (`Онлайн сейчас`, `Anti-Share`, истёкшие), `cluster-link-*` с бейджем `Master → Child · ∞` | [Глава 3](03-subscriptions-and-covert-knock.md) |
+| 11 | Редактор подписки: «Узлы» | `../images/ru/11-sub-modal-nodes.png` | Отбор локальных инбаундов, личных Child-нод, фильтры по странам/стекам и переименование `sub_id` | [Глава 3](03-subscriptions-and-covert-knock.md) |
+| 12 | Редактор подписки: «Балансировщики» | `../images/ru/12-sub-modal-balancers.png` | Все 12 режимов `urltest`, страновые `auto-*`, `selector`, `chain`, `tiers`, `sticky_hash`, `quota_mib` | [Глава 4](04-balancers-chain-and-routes.md) |
+| 13 | Редактор подписки: «Лимиты и устройства» | `../images/ru/13-sub-modal-devices-limits.png` | Раздельные лимиты `device_limit` (HWID) и `ip_limit` (IP в ядре), `strict_hwid`, квота ГБ, On-Hold и устройства | [Глава 3](03-subscriptions-and-covert-knock.md) |
+| 14 | Редактор подписки: «Точки входа (CDN)» | `../images/ru/14-sub-modal-hosts-cdn.png` | Дополнительные или замещающие хосты (IP/домен, порт, SNI, Host) для CDN и релеев | [Глава 3](03-subscriptions-and-covert-knock.md) |
+| 15 | Редактор подписки: «Рулсеты и трафик нод» | `../images/ru/15-sub-modal-node-rules.png` | Привязка нод к `.trs` и портам (`only_this` / `prefer_node`), пресеты, `strict_routing_only` | [Глава 3](03-subscriptions-and-covert-knock.md), [Глава 4](04-balancers-chain-and-routes.md) |
+| 16 | Боковой 360°-инспектор подписки | `../images/ru/16-sub-drawer-360.png` | Живой онлайн (`Онлайн сейчас: N IP`), сброс сессий, `Happ Routing`, выбор профиля, HWID-отвязка | [Глава 3](03-subscriptions-and-covert-knock.md) |
+| 17 | Ссылки / Knock / OpenWrt 1-Click / QR | `../images/ru/17-sub-links-covert-knock.png` | Полиморфные URL, прямой экспорт по форматам, Covert Knock (временный/постоянный), OpenWrt 1-Click и QR | [Глава 3](03-subscriptions-and-covert-knock.md), [Глава 10](10-tachyon-router-subscription-guide.md) |
+| 18 | Инспектор заголовков | `../images/ru/18-sub-header-inspector.png` | Симулятор `User-Agent`, матрица форматов (`tachyon`, `singbox`, `clash`, `base64`, `html`) и `Routing` JSON | [Глава 3](03-subscriptions-and-covert-knock.md) |
+| 19 | Профили подписок | `../images/ru/19-sub-profiles.png` | Готовые пресеты правил маршрутизации, лимитов и `Happ Routing` с привязкой к подпискам и тарифам | [Глава 3](03-subscriptions-and-covert-knock.md) |
+| 20 | Карта потока трафика (`#routes`) | `../images/ru/20-routes-topology.png` | Интерактивная 3-колоночная топология «Инбаунд → Правило / `.trs` → Выход» и `udp_nat_mode`/`smart_queue` | [Глава 4](04-balancers-chain-and-routes.md) |
+| 21 | Симулятор маршрутов (`#routes`) | `../images/ru/21-routes-simulator.png` | 2-уровневая симуляция (клиент + сервер) и трассировка цели в живом ядре `tachyon-core` | [Глава 4](04-balancers-chain-and-routes.md) |
+| 22 | Мультиноды и кластер (`#nodes`) | `../images/ru/22-nodes-cluster.png` | Кнопка **«Управлять»**, IPv6-ноды, Мастер подключения, `managed_tachyon_node`, `auto_export_outbounds` | [Глава 5](05-protocols-nodes-and-tgbot.md), [Глава 7](07-full-setup-and-cluster-guide.md) |
+| 23 | Инспектор ноды и каскад | `../images/ru/23-node-drawer-cascade.png` | Трафик инбаунда, цепочка выхода (`relay`), быстрая смена SNI/страны и настройка `.trs`-политики | [Глава 5](05-protocols-nodes-and-tgbot.md) |
+| 24 | SmartDNS / GeoHide (`#smartdns`) | `../images/ru/24-smartdns-overview.png` | DNS `:53`, DoH `/dns-query`, DoT `:853`, SNI-прокси `:443/:80`, списки, AdBlock и живой лог | [Глава 8](08-smartdns-geohide-guide.md) |
+| 25 | Мастер настройки SmartDNS | `../images/ru/25-smartdns-wizard.png` | 4-шаговая пошаговая настройка портов, пресетов, выхода (`direct`/`socks5`/Child) и устройств | [Глава 8](08-smartdns-geohide-guide.md) |
+| 26 | Бот и Биллинг (`#tgbot`) | `../images/ru/26-tgbot-billing.png` | Токен бота, платёжные шлюзы, тарифная сетка, промокоды, ваучеры `/redeem` и Live-симулятор | [Глава 5](05-protocols-nodes-and-tgbot.md) |
+| 27 | Мастер маскировки: Шаг 1 (Сайт) | `../images/ru/27-wizard-site-masking.png` | Выбор 6 шаблонов `SiteEngine` или `.zip` до 15 МБ, живой предпросмотр, активный Honeypot | [Глава 2](02-stealth-web-domain-tls.md) |
+| 28 | Мастер маскировки: Шаг 2 (`Unified 443`) | `../images/ru/28-wizard-domain-unified443.png` | 5 профилей домена, `Unified 443 Front`, ACME HTTP-01 / Cloudflare DNS-01, сниппеты NGINX/Caddy | [Глава 2](02-stealth-web-domain-tls.md) |
+| 29 | Мастер маскировки: Шаги 3–4 (Аудит) | `../images/ru/29-wizard-stealth-audit.png` | Секретный `web_base_path`, Covert Knock, фильтр сканеров и 9-критериальный `Self-Audit` (`0–100`) | [Глава 2](02-stealth-web-domain-tls.md) |
+| 30 | Настройки, файрвол и темы (`#settings`) | `../images/ru/30-settings-firewall-themes.png` | Порт панели, `auto_firewall_enabled`, конструктор 16 тем, учётные данные, грант и `Cluster API` | [Глава 1](01-installation-and-cli.md), [Глава 2](02-stealth-web-domain-tls.md) |
+| 31 | Снапшоты и откат в 1 клик | `../images/ru/31-snapshots-rollback.png` | Кольцевой буфер до 10 ревизий (`snapshots.json`), ручные точки сохранения и мгновенный откат | [Глава 1](01-installation-and-cli.md) |
+| 32 | Консоль диагностики ядра | `../images/ru/32-core-diagnostics.png` | 5 вкладок Runtime API: соединения, Health & Аномалии, Failover & Прокси, журналы и память | [Глава 6](06-diagnostics-privacy-and-api.md) |
+| 33 | Режим приватности (`Alt+P`) | `../images/ru/33-privacy-mask-alt-p.png` | Маскирование IP, доменов, ключей, токенов и секретных URL во всём интерфейсе для скриншотов | [Глава 6](06-diagnostics-privacy-and-api.md) |
+| 34 | Палитра команд (`Ctrl+K`) | `../images/ru/34-command-palette.png` | Быстрый вызов переходов `Alt+1..9`, мастеров, диагностики, снапшотов и инструментов панели | [Глава 6](06-diagnostics-privacy-and-api.md) |
+| 35 | Добавление ноды (IPv6 + TLS пиннинг) | `../images/ui/ru/ui-08-node-add-modal.png` | Подключение IPv6-ноды, выбор `tls_insecure` для self-signed и SHA-256 пиннинга сертификата | [Глава 5](05-protocols-nodes-and-tgbot.md) |
+| 36 | Мастер кластера — Шаг 1 | `../images/ui/ru/ui-11-cluster-wizard-step1.png` | Выбор сценария (SSH-установка, готовая панель, роль текущего сервера) и авто-роли `Master` / `Child` | [Глава 1](01-installation-and-cli.md), [Глава 7](07-full-setup-and-cluster-guide.md) |
+| 37 | Мастер кластера — Шаг 2 (SSH) | `../images/ui/ru/ui-12-cluster-wizard-ssh.png` | Живая авто-установка нового VPS по SSH (IPv4/IPv6), выбор стартового инбаунда и авто-фаервол | [Глава 1](01-installation-and-cli.md), [Глава 7](07-full-setup-and-cluster-guide.md) |
+| 38 | Мастер кластера — Шаг 2 (Готовая панель) | `../images/ui/ru/ui-13-cluster-wizard-existing.png` | Подключение существующей IPv4/IPv6-панели с тестом связи **«Проверить связь»** (`POST /api/cluster/probe`) | [Глава 5](05-protocols-nodes-and-tgbot.md), [Глава 7](07-full-setup-and-cluster-guide.md) |
+| 39 | Единое управление Child-сервером | `../images/ui/ru/ui-14-child-context-banner.png` | Переключатель кластера в шапке, синий контекст-баннер с рестартом ядра и бейджи `Master` на вкладках | [Глава 1](01-installation-and-cli.md), [Глава 5](05-protocols-nodes-and-tgbot.md) |
+| 40 | Packet Strategy Fuzzer | `../images/ui/ru/ui-15-strategy-fuzzer-modal.png` | Анализ DPI Stage 0, тестирование и рейтинг `desync`-стратегий через песочницу ядра | [Глава 1](01-installation-and-cli.md), [Глава 6](06-diagnostics-privacy-and-api.md) |
+| 41 | AI Doctor v3.0 — Диагностика | `../images/ui/ru/ui-16-ai-doctor-overview.png` | Аудит 6 подсистем (14 проверок), 1-click исправления с безопасным откатом и отчёт инцидентов | [Глава 1](01-installation-and-cli.md), [Глава 6](06-diagnostics-privacy-and-api.md) |
+| 42 | AI Doctor v3.0 — RAG-чат | `../images/ui/ru/ui-17-ai-doctor-chat.png` | Встроенная база знаний RAG и чат с AI-помощником по диагностике конфигурации и ядра | [Глава 6](06-diagnostics-privacy-and-api.md) |
 
 ---
 

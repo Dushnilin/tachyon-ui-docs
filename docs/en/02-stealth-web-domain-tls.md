@@ -108,7 +108,7 @@ flowchart TD
   - **SmartDNS `/dns-bind/<token>` & DoH IP-binding**: Always open `/dns-bind/<token>` via the **direct panel port** (e.g., `https://panel.example.com:2053/dns-bind/<token>`) or add your external IP manually in `#smartdns` if NGINX passes `127.0.0.1`.
   - **SmartDNS SNI Proxy `:443/:80` Port Conflict**: Since `Unified 443 Front` owns public `:443/tcp` (`ssl_preread`), do not run the built-in SmartDNS SNI Proxy on `:443` of the same host—run SmartDNS SNI Proxy on a dedicated VPS or use UDP/TCP `:53`, DoT `:853`, and DoH on the panel port.
   - **IP Accounting without `X-HWID`**: Clients without an `X-HWID` header hitting `:443` share reduced IP-level Anti-Share visibility compared to direct ports; enable `strict_hwid` on subscriptions when operating behind `Unified 443 Front`.
-- **NGINX Version & One-Click Export**: When applying `unified_443_front` directly to NGINX, `tachyon-ui` detects `nginx -v` (`listen ... ssl http2;` for `< 1.25.1` vs `http2 on;` for `>= 1.25.1`), matches the OS worker `user`, deduplicates `:18080` `location` blocks, runs `nginx -t`, and rolls back automatically on error. Adapted L7 inbounds display an `→ :443 TLS` badge.
+- **NGINX Version, Stealth Routes & One-Click Export (`v0.4.16+`)**: When applying `unified_443_front` directly to NGINX, `tachyon-ui` detects `nginx -v` (`listen ... ssl http2;` for `< 1.25.1` vs `http2 on;` for `>= 1.25.1`), matches the OS worker `user`, deduplicates `:18080` `location` blocks (denying admin, `/sub/*`, and `covert_knock_path` on `:18080` and Caddy `@blocked`), injects `location ^~ <sub_prefix>`, optional `location ^~ /sub/` (`sub_legacy_alias`), and `location = <covert_knock_path>` (`If-None-Match` + `X-Client-Digest`), runs `nginx -t`, and rolls back automatically on error. You can also copy or download the standalone **`Stealth-сниппет (свой vhost)`** (`tachyon-stealth.conf`, returned as `nginx_stealth_snippet` by `GET /api/domain/proxy-snippet`) for custom `server { ... }` blocks; when running behind an unmanaged external NGINX (`nginx_managed == false`), Steps 3–4 display sync banners (**Open Stealth Snippet**) and `PUT /api/settings` warns if stealth paths changed without re-syncing NGINX. Adapted L7 inbounds display an `→ :443 TLS` badge.
 
 #### TLS Certificates (`cert.pem` and `key.pem` in `<data_dir>`) & Listener Diagnostics
 
@@ -121,7 +121,7 @@ flowchart TD
 | Step 2 Control | Action / API | Purpose |
 | :--- | :--- | :--- |
 | **Domain & Binding Profile Selector** | `POST /api/domain/apply-profile` | Selects `dual_single_port`, `native_80_443`, `reality_self_steal`, `reverse_proxy`, or `unified_443_front`, saves a recovery snapshot, and adapts listeners. |
-| **Apply NGINX / Get Proxy Snippet** | `POST /api/domain/apply-nginx`, `GET /api/domain/proxy-snippet` | Validates (`nginx -t`), deduplicates `:18080` masquerade blocks, and deploys or exports NGINX / Caddy configs. |
+| **Apply NGINX / Get Proxy Snippet** | `POST /api/domain/apply-nginx`, `GET /api/domain/proxy-snippet` | Validates (`nginx -t`), deduplicates `:18080` masquerade blocks, and deploys or exports `tachyon-stealth.conf` (`nginx_stealth_snippet`), `nginx.conf`, and `Caddyfile`. |
 | **Issue Let's Encrypt ACME TLS** | `POST /api/tls/issue-acme` | Runs HTTP-01 (temporary `:80` listener) or Cloudflare DNS-01 issuance and reloads `HotCertResolver`. |
 | **Issue Self-Signed TLS** | `POST /api/tls/self-signed` | Generates a SAN X.509 certificate for IP or domain fallback. |
 | **TLS Status & Listener Summary** | `GET /api/tls/status` | Displays certificate expiry (`read_cert_info_cached`), SANs, active HTTPS URLs, and port bind warnings. |
@@ -148,7 +148,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | **Secret Panel Path (`web_base_path`)** | `PUT /api/settings` | Moves admin UI and `/api/*` under a secret URL prefix (e.g. `/p-8f3c21a9`). |
 | **Legacy 3x-ui Compat Toggle (`enable_3xui_compat_api`)** | `PUT /api/settings` | Keeps `/panel/api/inbounds/*` disabled (`false` recommended) so probes receive `SiteEngine` 404 HTML. |
-| **Polymorphic Subscription Path (`sub_path_style` & `sub_legacy_alias`)** | `PUT /api/settings` | Switches subscription URLs to `static_feed`, `cdn_v2`, `rss_updates`, or a custom path and disables `/sub/`. |
+| **Polymorphic Subscription Path (`sub_path_style` & `sub_legacy_alias`)** | `PUT /api/settings` | Switches subscription URLs to `static_feed`, `cdn_v2`, `rss_updates`, or a custom path and disables `/sub/`. Behind an unmanaged external NGINX (`nginx_managed == false`), shows an **Open Stealth Snippet** reminder so `/etc/nginx/snippets/tachyon-stealth.conf` stays synced (`^~ <sub_prefix>` & `= <covert_knock_path>`). |
 | **Scanner Filter & Portal Guard (`sub_block_scanners`, `sub_portal_guard`)** | `PUT /api/settings` | Drops scanner User-Agents to decoy 404 and requires `?k=<portal_key>` for browser portal views. |
 | **Voucher Path (`redeem_path`) & Auto-Firewall Toggle (`auto_firewall_enabled`)** | `PUT /api/settings` | Sets the `/redeem` endpoint and toggles safe `tachyon-ui:managed` firewall synchronization. |
 

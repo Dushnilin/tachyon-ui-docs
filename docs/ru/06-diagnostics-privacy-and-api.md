@@ -2,31 +2,32 @@
 
 [English version](../en/06-diagnostics-privacy-and-api.md) | [Полное руководство](00-complete-guide.md) | [Полный справочник UI (все вкладки и кнопки)](./11-ui-every-tab-and-button-guide.md) | [Каталог протоколов](./protocols/README.md) | [К оглавлению](../../README.ru.md)
 
-Начиная с **`tachyon-ui v0.4.12`**, инструменты ежедневной эксплуатации сведены в единую связку: живой дашборд, выдвижной нижний поток соединений (**Live Connections Dock**, `` Ctrl+` ``), **5-вкладочная консоль диагностики ядра**, проверка разблокировки и скорости (**Unlock Probe / Speedtest**), автоматика самовосстановления (`Auto-Healer`, `SNI-сканер`, `Cloudflare DNS Failover`, `Zero-Traffic Watchdog`, `Smart Relay Auto-Failover`), **16 встроенных тем с конструктором тем**, **кольцевой буфер снапшотов (до 10 ревизий)**, **режим маскировки приватных данных (`Alt+P`)** и **палитра команд (`Ctrl+K`)**.
+Начиная с **`tachyon-ui v0.4.14`**, инструменты ежедневной эксплуатации сведены в единую связку: живой дашборд с обновлённым графиком скорости, выдвижной нижний поток соединений (**Live Connections Dock**, `` Ctrl+` ``), **5-вкладочная консоль диагностики ядра**, **Packet Strategy Fuzzer (Подбор DPI-стратегий)**, **AI Doctor v3.0 и RAG-помощник**, проверка разблокировки и скорости (**Unlock Probe / Speedtest**), **4-шаговый Мастер кластера**, автоматика самовосстановления (`Auto-Healer`, `SNI-сканер`, `Cloudflare DNS Failover`, `Zero-Traffic Watchdog`, `Smart Relay Auto-Failover`), **16 встроенных тем с конструктором тем**, **кольцевой буфер снапшотов (до 10 ревизий)**, **режим маскировки приватных данных (`Alt+P`)** и **палитра команд (`Ctrl+K`)**.
 
 ---
 
 ## 1. Дашборд (`#dashboard`) и Unlock / Speedtest
 
-![Дашборд Tachyon-UI v0.4.12](../images/ru/02-dashboard.png)
+![Дашборд Tachyon-UI v0.4.14](../images/ru/02-dashboard.png)
 
 Главный экран панели собирает операционную сводку без необходимости переключаться по вкладкам:
-- **6 KPI-карточек и статус ядра `tachyon-core`:** состояние и аптайм ядра, входящие/клиенты, исходящие/здоровые шлюзы, активные подписки, текущий трафик (`Up/Down`), память RSS и нагрузка системы с кнопкой **`Trim RAM`** (`POST /api/core/memory-trim`) для принудительного освобождения буферов памяти ядра.
-- **Бейджи подсистем и матрица протоколов:** индикаторы активности `Core`, `TLS/ACME`, `SmartDNS`, `TG Bot`, `Anti-Share`, `Auto-Healer`, `Failover`, `Watchdog`.
-- **2-кнопочный трассировщик и проверка DNS:** поля домена/IP + опционально UDP DNS и кнопки **Проверить маршрут** (`POST /api/core/route-check`) и **Проверить DNS** (`POST /api/core/dns-check`) прямо через работающее ядро `tachyon-core`.
-- **График пропускной способности (`Throughput`), карточка `.trs` и живые логи:** установка стека `tachyon-lists`, таблица активных клиентов с кнопкой сброса сессии (**Кик**, `POST /api/core/kick`), а также окно вывода stdout/stderr `tachyon-core` с фильтром и копированием логов.
+- **6 KPI-карточек и статус ядра `tachyon-core`:** состояние и аптайм ядра, входящие/клиенты, исходящие/здоровые шлюзы, активные подписки, текущий трафик (`Исходящий` / `Входящий`), память RSS и нагрузка системы с кнопкой **`Сжать RAM ядра`** (`POST /api/core/memory-trim`) для принудительного освобождения буферов памяти ядра.
+- **Бейджи подсистем и матрица протоколов:** индикаторы активности `Core`, `TLS/ACME`, `SmartDNS`, `TG Bot`, `Anti-Share`, `Auto-Healer`, `Failover`, `Watchdog`, а также быстрые кнопки запуска **`Подбор DPI-стратегий`**, **`AI Doctor v3.0`** и **`Мастер кластера / SSH`**.
+- **2-кнопочный трассировщик и проверка DNS:** поля домена/IP + опционально UDP DNS и кнопки **Маршрут** (`POST /api/core/route-check`) и **DNS** (`POST /api/core/dns-check`) прямо через работающее ядро `tachyon-core`.
+- **График пропускной способности (`Throughput`), карточка `.trs` и живые логи:** раздельный график скорости в реальном времени (**`↓ Download`** — зелёная кривая, **`↑ Upload`** — синяя кривая) с пиком за 60 секунд, установка стека `tachyon-lists`, таблица активных клиентов с кнопкой сброса сессии (**Кик**, `POST /api/core/kick`), а также окно вывода stdout/stderr `tachyon-core` с фильтром и копированием логов.
 
 ### Кнопки управления топбара и дашборда
 
 | Элемент / кнопка | Где находится | API / действие | Назначение |
 | :--- | :--- | :--- | :--- |
+| **Переключатель серверов (`#topbar-node-switch`)** | Топбар | Переключение контекста | Выбор между `Master` и любой дочерней нодой (`/api/nodes/:id/proxy/*`) или запуск Мастера кластера |
 | **`Поиск… Ctrl+K`** | Топбар | Палитра команд | Быстрый переход ко всем 9 вкладкам, инбаундам, аутбаундам, подпискам, нодам и утилитам |
 | **`Скрыть данные` (`Alt+P`)** | Топбар | Privacy Mask | Мгновенно скрывает чувствительные IP, домены, UUID, ключи и токены без поломки форм |
 | **Индикатор `Ядро: ...`** | Топбар | Центр обновлений | Показывает статус и версию `tachyon-core` и открывает окно обновления ядра и панели |
 | **`Старт` / `Стоп` / `Рестарт`** | Топбар и Дашборд | `POST /api/core/{start,stop,restart}` | Запуск, остановка или полный перезапуск процесса `tachyon-core` |
-| **`Применить` (`Apply`)** | Дашборд | `POST /api/core/apply` | Генерирует итоговый конфиг `tachyon-core` из состояния панели и выполняет горячее применение |
+| **`Применить` (`Apply`) / `Hot-Reload конфига`** | Дашборд | `POST /api/core/apply` | Генерирует итоговый конфиг `tachyon-core` из состояния панели и выполняет горячее применение |
 | **`Конфиг` (`Config Preview`)** | Дашборд | `GET /api/config-preview` | Открывает модальное окно `#modal-config` с полным сгенерированным JSON для аудита |
-| **`Инструменты` (меню топбара)** | Топбар | Выпадающее меню | Быстрый доступ к **Потоку соединений**, **Истории снимков**, **Диагностике ядра**, **Проверке сети и Speedtest**, **Центру обновлений**, **Проекту и поддержке** и **Горячим клавишам (`?`)** |
+| **`Инструменты` (меню топбара)** | Топбар | Выпадающее меню | Быстрый доступ к **Потоку соединений**, **Истории снимков**, **Диагностике ядра**, **Проверке сети и Speedtest**, **Подбору DPI-стратегий (Fuzzer)**, **AI Doctor v3.0 и помощнику**, **Мастеру кластера и серверов**, **Центру обновлений**, **Проекту и поддержке** и **Горячим клавишам (`?`)** |
 
 ### Проверка сети, разблокировки сервисов и Speedtest (`#modal-unlock-probe`)
 
@@ -67,6 +68,38 @@
 | **3. Failover & Прокси** | Состояние групп отказоустойчивости (`GET /api/core/failover`, принудительный возврат `POST /api/core/failover/restore`), живые группы балансировщиков (`GET /api/core/proxies`) с переключением активного узла в `selector` в реальном времени (`POST /api/core/proxies/select`), массовым тестом задержек (`POST /api/core/proxies/delay`) и сбросом Circuit-Breaker (`POST /api/core/outbound/reset`). |
 | **4. DNS & Leak Audit** | Сравнительная проверка DNS (`POST /api/core/dns-check` — встроенный движок vs прямой UDP:53 на предмет подмены или bogon), очистка DNS-кэша (`POST /api/core/dns/flush`) и тест утечек (`GET / POST /api/core/leak`: IPv4, IPv6, DNS, WebRTC STUN). |
 | **5. Тест & In-Flight** | Активный 8-этапный тест подключения к любому URL/хосту (`POST /api/core/connection-test`: `DNS → Rule → Outbound → TCP → TLS → HTTP`) и просмотр/очистка журнала незавершённых запросов ядра (`GET / DELETE /api/core/flight`). |
+
+### 3.1. Packet Strategy Fuzzer (Подбор DPI-стратегий)
+
+![Packet Strategy Fuzzer — подбор DPI-стратегий](../images/ui/ru/ui-15-strategy-fuzzer-modal.png)
+
+Встроенный **Packet Strategy Fuzzer** (открывается кнопкой **`Подбор DPI-стратегий`** на дашборде, из меню **Инструменты**, через `Ctrl+K` или кнопкой **`Подобрать авто-стратегию (Fuzzer)`** прямо в редакторе `desync`-outbound) автоматически находит рабочие параметры обхода DPI без вмешательства в активный трафик сервера:
+
+- **Анализ DPI Stage 0:** перед запуском перебора определяет профиль фильтрации канала (например, RST-инъекция после `ClientHello` или троттлинг QUIC Initial) и выводит тип DPI с процентом уверенности (`confidence`).
+- **3 режима подбора:**
+  1. **Быстрый (`presets`, 22 встроенных пресета)** — прогон проверенных комбинаций `desync` (`fake_disorder`, `oob`, `disorder`, `split`, `fake_ttl`, `fake_sni`, `udp_fake`, `quic_desync`).
+  2. **Глубокий (`combinatorial`, + матрица паттернов)** — комбинаторный перебор настраиваемых параметров во вкладке **«Паттерны и кастом»** (`modes`, `split_pos`, `fake_ttls`, `fake_snis`, `repeats`, `split_delays`, `udp_fakes`, а также собственных JSON-стратегий через `GET/PUT /api/fuzzer/patterns`).
+  3. **Только пользовательские (`custom_only`)** — тестирование только заданных вручную стратегий.
+- **Изолированная песочница `tachyon-core` и 3x-верификация:** для каждой проверяемой стратегии запускается изолированный экземпляр `tachyon-core` на loopback-порту (рабочий конфиг панели не меняется). Топ-3 лидеров проходят **3-кратную верификацию** (`3x verified`) с замером числа прошедших эндпоинтов, `TTFB / Handshake` (мс), стабильности (`%` и джиттера `±ms`) и итогового рейтинга `Score`.
+- **История и применение в 1 клик:** все прогоны (до 30 последних) сохраняются во вкладке **«История»** (`GET /api/fuzzer/history`). Кнопка **`Применить лучшую`** или **`Применить`** на любой строке (`POST /api/fuzzer/apply`) создаёт снимок отката и записывает выбранные аргументы прямо в целевой `desync`-outbound.
+
+### 3.2. AI Doctor v3.0 и RAG-помощник
+
+| AI Doctor v3.0 — Диагностика 6 подсистем | AI-помощник с RAG и LLM-чатом |
+| :---: | :---: |
+| ![AI Doctor v3.0 — обзор диагностики](../images/ui/ru/ui-16-ai-doctor-overview.png) | ![AI Doctor v3.0 — чат и RAG-база](../images/ui/ru/ui-17-ai-doctor-chat.png) |
+
+**AI Doctor v3.0** (кнопка **`AI Doctor v3.0`** на дашборде, в меню **Инструменты** или `Ctrl+K`) объединяет детерминированный аудит состояния сервера, безопасное самовосстановление в 1 клик и интеллектуального помощника:
+
+- **14 локальных детерминированных проверок по 6 подсистемам (`GET /api/diagnostics/local-doctor`):** проверяются **1) Ядро `tachyon-core`**, **2) Инбаунды и TLS**, **3) Выходы и маршруты**, **4) SmartDNS / SNI**, **5) Кластер нод**, **6) Файрвол и защита**. Модуль строит сводный индекс здоровья (`0–100`), выделяет первопричины (`root cause`) и подавляет вторичные следствия.
+- **1-клик исправления (`Quick-Fixes`, `POST /api/diagnostics/quick-fix`) с уровнями риска:**
+  - **`safe`** (мгновенные неразрушающие действия: `trim_core_memory`, `flush_core_dns`, `create_snapshot`, `failover_restore`, `sync_cluster_nodes`);
+  - **`disruptive`** (перезапуск/применение ядра или сброс пула: `start_core`, `restart_core`, `apply_core_config`, `reconcile_firewall`, `reset_outbound_pool:*`);
+  - **`config_change`** (правка конфигурации с обязательным подтверждением: `sanitize_desync_outbounds`, `prune_dangling_routes`, `fix_reality_keys`, `enable_auto_firewall`, `harden_smart_dns_private`, `randomize_base_path`) — перед применением **автоматически создаётся снимок-откат**, а при провале пост-проверки выполняется **автоматический откат**.
+- **Журнал инцидентов (`GET /api/diagnostics/incidents`):** вкладка **«Инциденты»** фиксирует каждое применённое исправление, его `risk_tier` и статус (`OK`, `Откат`, `Ошибка`). Также поддерживается пошаговый план восстановления `POST /api/diagnostics/remediation/execute` с режимом `dry_run`.
+- **Встроенная база знаний (RAG) и опциональный LLM-чат (`POST /api/diagnostics/ai-doctor`):**
+  - Во вкладке **«AI-помощник»** можно задавать вопросы с опорой на живую телеметрию и локальную RAG-базу знаний (без обязательного подключения внешнего LLM).
+  - Во вкладке **«Провайдер AI»** при желании подключается внешний или локальный LLM (`deepseek`, `openai`, `openrouter`, `gemini`, `anthropic`, `ollama`, `lmstudio`, `custom`). Перед отправкой во внешний API **все секреты (UUID, пароли, токены, приватные ключи) автоматически редактируются**, а кнопка **`Скопировать отчёт`** формирует санитизированную сводку для поддержки.
 
 ---
 
@@ -184,17 +217,19 @@
 
 | Группа | Маршруты |
 | :--- | :--- |
-| **Статус, настройки и снапшоты** | `GET /api/status` (включая `core.user_online_ips`, `core.sub_online_ips` и `access_grant`), `GET /api/config-preview`, `GET/PUT /api/settings`, `GET/PUT /api/access-grant`, `GET /api/backup`, `POST /api/restore`, `GET/POST /api/snapshots` (кольцевой буфер до 10 ревизий), `POST /api/snapshots/restore`, `GET /api/logs` |
+| **Статус, настройки и снапшоты** | `GET /api/status` (включая `core.user_online_ips`, `core.sub_online_ips` и `access_grant`), `GET /api/config-preview`, `GET/PUT /api/settings` (включая `sub_client_telegram_ws` и предупреждения синхронизации при внешнем NGINX `nginx_managed == false`), `GET/PUT /api/access-grant`, `GET /api/backup`, `POST /api/restore`, `GET/POST /api/snapshots` (кольцевой буфер до 10 ревизий), `POST /api/snapshots/restore`, `GET /api/logs` |
 | **Управление ядром и панелью** | `POST /api/core/start \| stop \| restart \| apply`, `GET /api/core/releases`, `POST /api/core/update`, `GET /api/panel/releases`, `POST /api/panel/self-update` |
 | **Публичный сайт (`SiteEngine`)** | `GET /api/site/info`, `POST /api/site/upload-zip` (raw ZIP или JSON `zip_base64`), `GET/PUT /api/site/index`, `DELETE /api/site/custom`, `GET /api/site/preview?mode=&path=&title=` |
-| **Домен и TLS** | `GET /api/tls/status`, `POST /api/tls/self-signed`, `POST /api/tls/issue-acme`, `POST /api/domain/apply-profile` (включая `unified_443_front`), `GET /api/domain/proxy-snippet` |
+| **Домен и TLS** | `GET /api/tls/status`, `POST /api/tls/self-signed`, `POST /api/tls/issue-acme`, `POST /api/domain/apply-profile` (включая `unified_443_front`), `GET /api/domain/proxy-snippet` (возвращает `nginx`, `nginx_stream`, `nginx_http`, **`nginx_stealth_snippet`** и `caddy`) |
 | **Self-Audit и безопасность** | `POST /api/web/self-audit` (возвращает `score`, `grade`, 9 `checks`), `GET /api/security/honeypot`, `POST /api/security/clear-honeypot` |
-| **Инбаунды, аутбаунды и маршруты** | `GET/POST /api/inbounds`, `PUT/DELETE /api/inbounds/:id`, `POST /api/inbounds/:id/clients`, `POST /api/inbounds/sync-clients` (принимает `clients`, `sub_configs`, `delete_sub_ids`, `inbound_ids`; синхронизирует параметры подписок на дочерней ноде, игнорируя `cluster-link-*`, и возвращает `{ ok, added, updated, deleted, sub_configs_synced }`), `GET /api/inbounds/client-stats`, `POST /api/inbounds/batch-action` (`enable`, `disable`, `delete`, `set_country`), `POST /api/inbounds/traffic-policy`, `GET /api/share/:id`, `GET/POST /api/outbounds`, `PUT/DELETE /api/outbounds/:tag`, `POST /api/outbounds/health-check`, `POST /api/outbounds/batch-delete`, `GET/PUT /api/routes`, `POST /api/routes/tachyon-lists-pack`, `POST /api/routes/simulate` |
+| **Инбаунды, аутбаунды и маршруты** | `GET/POST /api/inbounds`, `PUT/DELETE /api/inbounds/:id`, `POST /api/inbounds/quick-preset`, `POST /api/inbounds/:id/clients`, `POST /api/inbounds/sync-clients` (принимает `clients`, `sub_configs`, `delete_sub_ids`, `inbound_ids`; синхронизирует параметры подписок на дочерней ноде, игнорируя `cluster-link-*`, и возвращает `{ ok, added, updated, deleted, sub_configs_synced }`), `GET /api/inbounds/client-stats`, `POST /api/inbounds/batch-action` (`enable`, `disable`, `delete`, `set_country`), `POST /api/inbounds/traffic-policy`, `GET /api/share/:id`, `GET/POST /api/outbounds`, `PUT/DELETE /api/outbounds/:tag`, `POST /api/outbounds/health-check`, `POST /api/outbounds/batch-delete`, `GET/PUT /api/routes`, `POST /api/routes/tachyon-lists-pack`, `POST /api/routes/simulate` |
 | **Генераторы и сетевые инструменты** | `GET /api/generate/uuid \| reality-keys \| wg-keys \| ss-key \| password`, `POST /api/tools/sni-scan \| auto-heal \| port-hop \| unlock-probe \| cloudflare-dns` |
+| **Packet Strategy Fuzzer (DPI)** | `GET /api/fuzzer/strategies`, `GET /api/fuzzer/status`, `POST /api/fuzzer/start \| stop \| apply`, `GET/PUT /api/fuzzer/patterns`, `POST /api/fuzzer/patterns/reset`, `GET/DELETE /api/fuzzer/history` |
+| **AI Doctor v3.0 и диагностика** | `GET /api/diagnostics/local-doctor`, `POST /api/diagnostics/ai-doctor`, `POST /api/diagnostics/quick-fix`, `POST /api/diagnostics/remediation/execute`, `GET /api/diagnostics/incidents` |
 | **SmartDNS v2 и SNI-прокси** | `GET/PUT /api/smart-dns`, `GET /api/smart-dns/probe`, `GET /api/smart-dns/lists`, `POST /api/smart-dns/lists/sync`, `POST /api/smart-dns/export-node-egress`, `POST /api/smart-dns/wizard-apply`, `POST /api/smart-dns/bind-my-ip`, `DELETE /api/smart-dns/dynamic-ip/:ip`, `POST /api/smart-dns/rotate-token`, публичные `/dns-bind/<token>` и `/dns-query[/<token>]` |
-| **Подписки, Covert Knock и ваучеры** | `GET/POST /api/subs` (поддержка `old_sub_id` для переименования на месте с защитой `409 Conflict` и `total_limit_bytes`), `DELETE /api/subs/:id`, `POST /api/subs/:id/reset-traffic \| rotate \| toggle \| extend \| covert-token \| rotate-secrets`, `DELETE /api/subs/:id/devices/:dev_id`, `POST /api/subs/rotate-token`, `POST /api/subs/clear-strikes`, `POST /api/subs/import-external`, `GET/POST /api/sub-profiles`, `DELETE /api/sub-profiles/:id`, `POST /api/subs/apply-profile`, `POST /api/subs/quick-invite`, `POST /api/subs/batch-action`, `POST /api/subs/inspect-headers`, `POST /api/vouchers/batch`, `POST /api/redeem` |
-| **Ноды, кластер, каскады и Telegram-бот** | `GET/POST /api/nodes`, `DELETE /api/nodes/:id`, `POST /api/nodes/test-managed`, `POST /api/nodes/:id/sync-clients`, `POST /api/nodes/:id/export-outbound`, `DELETE /api/nodes/:id/export-outbound/:inb_id`, `POST /api/nodes/sync \| health-check \| multi-clone`, `POST /api/cascade/preview \| /api/cascade`, `GET/PUT /api/tg-bot`, `POST /api/tg-bot/verify \| broadcast \| send-message \| users/adjust \| backup-now \| test-alert`, `POST /api/tg-bot/promo`, `DELETE /api/tg-bot/promo/:code`, `POST /api/tg-bot/orders/:id/approve \| reject`, `DELETE /api/tg-bot/orders/:id`, `DELETE /api/tg-bot/tickets/:id`, `POST /api/billing/issue-sub` |
-| **Мост `tachyon-core` Runtime API** | `GET /api/core/connections`, `POST /api/core/connections/close \| kick \| block-domain \| route-domain`, `GET /api/core/proxies`, `POST /api/core/proxies/select \| delay`, `POST /api/core/outbound/reset`, `GET /api/core/health`, `GET /api/core/anomalies`, `GET/POST /api/core/failover`, `POST /api/core/failover/restore`, `POST /api/core/route-check`, `POST /api/core/connection-test`, `POST /api/core/dns-check \| dns/flush`, `GET/POST /api/core/leak`, `GET/DELETE /api/core/flight`, `GET /api/core/memory`, `POST /api/core/memory-trim`, `POST /api/core/warp/register` |
+| **Подписки, Covert Knock и ваучеры** | `GET/POST /api/subs` (поддержка `old_sub_id` для переименования на месте с защитой `409 Conflict`, `device_limit`, `ip_limit` и `total_limit_bytes`), `DELETE /api/subs/:id`, `POST /api/subs/:id/reset-traffic \| rotate \| toggle \| extend \| covert-token \| rotate-secrets`, `DELETE /api/subs/:id/devices/:dev_id`, `POST /api/subs/rotate-token`, `POST /api/subs/clear-strikes`, `POST /api/subs/import-external`, `GET/POST /api/sub-profiles`, `DELETE /api/sub-profiles/:id`, `POST /api/subs/apply-profile`, `POST /api/subs/quick-invite`, `POST /api/subs/batch-action`, `POST /api/subs/inspect-headers`, `POST /api/vouchers/batch`, `POST /api/redeem` |
+| **Ноды, кластер, каскады и Telegram-бот** | `GET/POST /api/nodes`, `DELETE /api/nodes/:id`, `ANY /api/nodes/:id/proxy/*` (прозрачный прокси управления дочерней панелью), `POST /api/nodes/test-managed`, `POST /api/nodes/:id/sync-clients`, `POST /api/nodes/:id/export-outbound`, `DELETE /api/nodes/:id/export-outbound/:inb_id`, `POST /api/nodes/sync \| health-check \| multi-clone`, `POST /api/cluster/role`, `POST /api/cluster/probe`, `POST /api/cluster/ssh-provision/start \| cancel`, `GET /api/cluster/ssh-provision/status`, `POST /api/cascade/preview \| /api/cascade`, `GET/PUT /api/tg-bot`, `POST /api/tg-bot/verify \| broadcast \| send-message \| users/adjust \| backup-now \| test-alert`, `POST /api/tg-bot/promo`, `DELETE /api/tg-bot/promo/:code`, `POST /api/tg-bot/orders/:id/approve \| reject`, `DELETE /api/tg-bot/orders/:id`, `DELETE /api/tg-bot/tickets/:id`, `POST /api/billing/issue-sub` |
+| **Мост `tachyon-core` Runtime API** | `GET /api/core/connections`, `POST /api/core/connections/close \| kick \| block-domain \| route-domain`, `GET /api/core/proxies`, `POST /api/core/proxies/select \| delay`, `POST /api/core/outbound/reset`, `GET /api/core/health`, `GET /api/core/anomalies`, `GET/POST /api/core/failover`, `POST /api/core/failover/restore`, `POST /api/core/route-check`, `POST /api/core/connection-test`, `POST /api/core/dns-check \| dns/flush`, `GET/POST /api/core/leak`, `GET/DELETE /api/core/flight`, `GET /api/core/memory`, `POST /api/core/memory-trim`, `POST /api/core/warp/register`, `POST /api/core/telegram-ws-setup` |
 
 ---
 

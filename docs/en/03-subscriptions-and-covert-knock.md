@@ -8,13 +8,13 @@ The **Subscriptions (`#subs`)** module consolidates local inbounds, managed `Mas
 
 ---
 
-## Subscriptions Table, Saved Views & `v0.4.12` Cluster Badges
+## Subscriptions Table, Saved Views & `v0.4.14` Cluster Badges
 
 - **Saved Views & Instant Search**: Filter by `All`, `Online now`, `Expiring < 3d`, `Anti-Share`, or `Overquota`, or search by `sub_id`, remark, client name, device model, or IP.
 - **Live `Online now: N IP` Badge**: Every active subscription displays real-time connected IP counts (`Online now: N IP`) derived from `LiveTelemetry` (`sub_online_ips` and disambiguated `user_online_ips`), while expired, disabled, or over-quota clients are evicted immediately.
 - **Service Tunnel Badge (`cluster-link-*` → `Master → Child · ∞`)**: When you export a Child node's inbound as an outbound on `Master`, `tachyon-ui` provisions a dedicated `cluster-link-<master_id>` service subscription on the Child. In `#subs`, it renders with a `Service · Cluster` and `Master → Child · ∞` badge—device limits and HWID checks are intentionally disabled (`∞`) so inter-server relays never hit client caps.
 - **Atomic In-Place `sub_id` Rename (`old_sub_id`)**: Renaming a `sub_id` in the modal (or via `POST /api/subs` with `old_sub_id`) atomically updates `sub_configs`, `inbounds[].clients`, `tg_bot.users`, `tg_bot.trial_template_sub_id`, and `remote_nodes[].cascade_sub_id` while preserving UUIDs and keys (`409 Conflict` if the target `sub_id` exists).
-- **Cluster `sub_configs` / HWID / Device-Limit Sync (`v0.4.12`)**: In a `Master → Child` cluster (`managed_tachyon_node`), saving, extending, disabling, or deleting a subscription on `Master` pushes both client credentials and `sub_configs` metadata (`remark`, `device_limit`, `strict_hwid`, `devices`, `traffic_reset_strategy`, `start_on_first_use`, `expire_duration_days`, `activated_at`) to every linked Child node automatically (excluding `cluster-link-*`), keeping device limits and On-Hold timers identical across all locations.
+- **Cluster `sub_configs` / HWID / Split-Limit Sync (`v0.4.14`)**: In a `Master → Child` cluster (`managed_tachyon_node`), saving, extending, disabling, or deleting a subscription on `Master` pushes both client credentials and `sub_configs` metadata (`remark`, `device_limit`, `ip_limit`, `ip_limit_explicit`, `strict_hwid`, `devices`, `traffic_reset_strategy`, `start_on_first_use`, `expire_duration_days`, `activated_at`) to every linked Child node automatically (excluding `cluster-link-*`), keeping HWID slots, concurrent IP caps, and On-Hold timers identical across all locations.
 
 ### Subscriptions Toolbar, Row & Bulk Controls (`#tab-subs`)
 
@@ -54,7 +54,10 @@ Configure `urltest` (all 12 modes), `selector`, and sequential `chain` outbounds
 
 ![Subscription Modal Tab 3 — Devices and Limits](../images/en/13-sub-modal-devices-limits.png)
 
-- **`device_limit` & `strict_hwid`**: Caps bound devices / concurrent IPs (`0 = ∞`) and enforces `x-hwid` headers from compatible clients (`Happ`, `Tachyon`). Clients can self-unbind old devices via the portal (`POST <sub_path>/unbind-device`) subject to `sub_unbind_cooldown_hours`.
+- **Independent HWID `device_limit` vs Concurrent `ip_limit` (`ip_limit_explicit`)**:
+  - **`device_limit` (HWID slots)**: Caps the number of bound hardware IDs (`x-hwid` headers from `Happ`, `Tachyon`, etc.; `0 = ∞`). With **`strict_hwid`**, compatible clients must present a valid HWID, and users can self-unbind old devices via the portal (`POST <sub_path>/unbind-device`) subject to `sub_unbind_cooldown_hours`.
+  - **`ip_limit` & `ip_limit_explicit` (Simultaneous IPs in `tachyon-core`)**: Caps how many simultaneous unique source IP addresses `tachyon-core` allows per client. When `ip_limit_explicit` is `true` (set whenever `ip_limit` is explicitly configured on the subscription, profile, or `default_ip_limit` in Settings), `ip_limit` is enforced independently from `device_limit`—for example, `device_limit: 5` with `ip_limit: 0` caps bound HWID slots at 5 while leaving concurrent IPs unlimited (`effective_ip_limit: 0`), or `device_limit: 5` with `ip_limit: 2` allows 5 registered devices but at most 2 online IPs at once. When `ip_limit_explicit` is `false`, `effective_ip_limit` falls back to `device_limit`.
+  - **Cluster Propagation (`Master → Child`)**: Both `device_limit` and `(ip_limit, ip_limit_explicit)` plus bound `devices[]` are written into local `inbounds[].clients` and propagated to all managed Child servers (`POST /api/nodes/:id/sync-clients` and background cluster sync), while the 360° Inspector Drawer displays both `HWID (N / device_limit)` and `IP (online / effective_ip_limit)` side by side.
 - **Traffic Quota & Periodic Reset**: `total_limit_bytes` (`traffic_limit_bytes` alias) caps combined `up + down` across local and Child servers; `traffic_reset_strategy` (`none`, `daily`, `weekly`, `monthly`) resets counters automatically and reloads the engine when an over-quota user becomes active again.
 - **On-Hold Activation (`start_on_first_use`)**: Starts the `expire_duration_days` countdown only on the user's first actual subscription fetch.
 - **Account Guard / Anti-Share**: Tracks concurrent `/24` subnets (`anti_share_max_subnets`), logs `suspect_ips`, and records strikes (`/api/subs/clear-strikes`).
@@ -113,7 +116,7 @@ See the [27-Protocol Catalog](protocols/README.md) for per-protocol URI schemes 
 | **Raw URI List** | `raw` / `uri` / `plain` | Unencoded line-by-line URI list (`tewfai://`, `vless://`, `hy2://`, `tuic://`, `trojan://`, `ss://`, `vmess://`, etc.). |
 | **Base64 (default)** | Auto / generic clients | Base64 URI list with `Subscription-Userinfo`, `Profile-Update-Interval`, and Base64 `Routing` header (`happ_routing_enabled`). |
 | **SIP008** | `sip008` | Standard SIP008 JSON profile (`version: 1`, `servers[]`) for Shadowsocks clients only. |
-| **OpenWrt Router & 1-Click** | `openwrt` / `router` / `openwrt-install` | Router JSON config or executable 1-click shell installer. |
+| **OpenWrt Router & 1-Click** | `openwrt` / `router` / `openwrt-install` | Router JSON config or executable 1-click shell installer (uses `curl -g` for bracketed `[ipv6]` URLs). |
 | **WireGuard / AmneziaWG** | Portal / node export | `.conf` tunnel profile including `jc`/`jmin`/`jmax`/`s1..s4`/`h1..h4`/`i1..i5`. |
 | **Web Portal** | `html` / `portal` (or `Accept: text/html`) | Branded portal with quota stats, device unbinding, QR, and client import buttons. |
 

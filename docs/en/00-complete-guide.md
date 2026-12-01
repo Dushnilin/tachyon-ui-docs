@@ -1,25 +1,26 @@
-# 0. Complete End-to-End Guide: From Fresh Server to Production (`v0.4.12`)
+# 0. Complete End-to-End Guide: From Fresh Server to Production (`v0.4.14`)
 
 [Русская версия](../ru/00-complete-guide.md) | [Back to Index](../../README.md)
 
-This master playbook walks you through **Tachyon-UI `v0.4.12`** from a clean Linux VPS to production across all five real-world deployment patterns—single stealth node, multi-node `Master → Child` cluster, Tachyon 2.0 home router, SmartDNS v2 / GeoHide for consoles and SmartTVs, and commercial Telegram Bot + Mini App automation—followed by a complete 34-screen visual index across chapters `01–10`.
+This master playbook walks you through **Tachyon-UI `v0.4.14`** from a clean Linux VPS to production across all five real-world deployment patterns—single stealth node, multi-node `Master → Child` cluster, Tachyon 2.0 home router, SmartDNS v2 / GeoHide for consoles and SmartTVs, and commercial Telegram Bot + Mini App automation—followed by an expanded visual screen index across chapters `01–11`.
 
-> **Quick Reference Guides (`v0.4.12`):**
+> **Quick Reference Guides (`v0.4.14`):**
 > - **[Complete UI Reference: Every Tab, Modal & Button](11-ui-every-tab-and-button-guide.md)** — control-by-control reference across Topbar, Hotkeys, Themes, all 9 tabs, Wizards, and Service Modals.
 > - **[27-Protocol & Transport Reference Catalog](protocols/README.md)** — field mappings, TLS/REALITY rules, presets, firewall ports, and diagnostics for every protocol (`01..27`), including [01. TewFai](protocols/01-tewfai.md), [02. VLESS](protocols/02-vless.md), [24. Desync](protocols/24-desync.md), and [27. Balancers & Chain](protocols/27-balancers-and-chain.md).
 
-## What's New in `v0.4.11` – `v0.4.12`
+## What's New in `v0.4.14`
 
-- **TewFai REALITY Presets, QUIC-TLS Export & Handover Rotation**: 4 curated [TewFai presets](protocols/01-tewfai.md) (`TewfAI REALITY Multi-Carrier`, `TewfAI REALITY TCP Stealth`, `TewfAI REALITY Video Stream + PQC`, `TewfAI TLS + Custom Domain`), automatic `quic.tls` (`alpn: ["h3"]`, `insecure: true`) injection in client JSON exports when `quic` coexists with `REALITY` (since REALITY binds to the TCP carrier while QUIC uses self-signed H3), plus `sni_pool`, `server_ports`, and periodic `handover` (`rotate_secs` / `rotate_mb`).
-- **SmartDNS DoH Router Hint (`Without https://`)**: Both Quick Connect and Step 4 of the SmartDNS Wizard provide a dedicated **"Without `https://`"** copy button (`domain.tld/dns-query?...`) tailored for Keenetic, OpenWrt, and other router firmwares that prepend `https://` automatically or require host and path separately.
-- **Desync Migration & Strict Core Validation**: Legacy `udp_fake_packets` fields are automatically migrated to `udp_fake`, `quic_desync`, and `udp_repeats`; `preset: "disorder_tls"` maps to `"fake_disorder"`; invalid `"fooling": "none"` and `fake_ttl: 0` values are stripped; and `tachyon-core` schema validation errors are surfaced directly in the UI.
-- **MTProto 32-Hex Secret Normalization**: FakeTLS helper prefixes (`ee`/`dd` + domain hex) in the UI are automatically normalized to the strict 32-hex-character secret expected by `tachyon-core` when writing runtime configs and exporting subscriptions.
+- **Unified Master ↔ Child Cluster Management & 4-Step Wizard**: Control your entire fleet from a single Master browser tab using the persistent topbar/mobile switcher (`#topbar-node-switch`), the **Manage** button in `#nodes`, and transparent `/api/nodes/:id/proxy/*` forwarding with a live child context banner. Connecting or provisioning a node automatically promotes the local panel to `master` and the remote node to `child`. The new **4-step Cluster & Server Wizard** (`Tools → Cluster & Server Wizard` or `+ Connect Server Wizard...`) supports zero-touch **SSH Auto-Provisioning** (`--init-child`), probing/onboarding existing panels (`POST /api/cluster/probe`), and 1-click starter inbound creation (`POST /api/nodes/:id/proxy/inbounds/quick-preset`).
+- **End-to-End IPv6 & TLS Pinning**: Full IPv6 support across `install.sh` (`curl -6` fallback and bracketed `[ipv6]` URLs), SSH provisioning (`listen_ipv6: "::"`), cluster node URLs (`[ipv6]`), OpenWrt 1-click commands (`curl -g`), and self-signed HTTPS child connections via `tls_insecure` or strict 64-hex SHA-256 certificate pinning (`tls_cert_sha256`).
+- **Packet Strategy Fuzzer & AI Doctor v3.0**: Built-in **Packet Strategy Fuzzer** (`Tools → Packet Strategy Fuzzer`) benchmarks built-in, custom, and combinatorial `desync` DPI-bypass strategies inside isolated loopback `tachyon-core` sandboxes (Stage 0 baseline, Stage 1 TCP/TLS + pure-Rust SOCKS5 UDP probes, Stage 2 3x verification) and applies the winner in one click. **AI Doctor v3.0** (`Tools → AI Doctor v3.0`) runs **14 deterministic checks** across **6 subsystems** (`core`, `inbounds_tls`, `outbounds_routes`, `smart_dns`, `cluster`, `firewall`), performs verified 1-click fixes with automatic rollback, and includes an embedded RAG + optional LLM assistant chat with secret redaction.
+- **Independent HWID vs IP Limits & Theme-Aware Chart Legend**: Subscriptions now separate bound HWID slots (`device_limit`) from concurrent unique IPs (`ip_limit` + `ip_limit_explicit`) and synchronize both across `Master → Child` nodes; the Dashboard throughput chart legend uses theme-aware `--success` (Download), `--accent` (Upload), and `--text2` colors.
+- **TewFai REALITY Presets, SmartDNS DoH Router Hint & Strict Validation**: Includes curated [TewFai presets](protocols/01-tewfai.md) with automatic `quic.tls` export and `handover` rotation, `"Without https://"` DoH copy for Keenetic/OpenWrt, `desync` migration, and MTProto 32-hex secret normalization.
 
 ![Tachyon-UI Sign-In Screen](../images/en/01-login.png)
 
 ---
 
-## Reference Architecture (`v0.4.12`)
+## Reference Architecture (`v0.4.14`)
 
 ```mermaid
 flowchart LR
@@ -52,13 +53,21 @@ flowchart LR
 ---
 
 ### Playbook 2: Multi-Node Cluster (`Master → Child`)
-1. **Prepare `Child` Nodes (`01`, `05`)**: Install `tachyon-ui v0.4.12` on each secondary VPS (`198.51.100.20`, `203.0.113.30`), assign country codes to their base inbounds (`DE`, `NL`, etc.), and copy each Child's **Cluster API Token (`node_api_token`)** from **Settings**.
-2. **Connect Children on `Master` (`05`, `07`)**: On `Master` (`panel.example.com`), open **Nodes (`#nodes`) → Add Location**, choose **`managed_tachyon_node` (`Master → Child API`)**, enter the Child panel base URL (including any `web_base_path`) and `node_api_token`, and pick a role:
-   - `direct` — clients connect directly to the Child node;
-   - `hybrid` — direct client access plus outbound export on `Master`;
-   - `relay` — hidden from direct client lists and exported purely as `Master → Child` relay outbounds.
+
+#### Quick Scenario: Unified Master ↔ Child Setup via the 4-Step Cluster & SSH Wizard (`v0.4.14`)
+1. **Launch the Wizard**: On your primary panel, open **Tools → Cluster & Server Wizard** (or select `+ Connect Server Wizard...` in the topbar switcher `#topbar-node-switch`).
+2. **Step 1 — Pick a Scenario**: Choose **New clean VPS via SSH** (recommended), **Existing Tachyon-UI** (URL + Bearer token), **Promote to Master**, or **Configure as Child**. Adding a child server automatically promotes your primary panel to `master` and sets the remote panel to `child`.
+3. **Step 2 — Parameters**:
+   - *SSH path*: Enter IPv4/IPv6/host, SSH port/user, in-memory private key or password, child panel port (`2053`), country, cluster role (`direct` / `hybrid` / `relay`), optional Dual-Stack IPv6 (`::`), and starter inbound preset (`vless_reality`, `vless_xhttp_reality`, `tewfai`, `hysteria2`, `tuic`, or `none`).
+   - *Existing panel path*: Enter `http(s)://[ipv6]:2053` or domain + `node_api_token`, choose `tls_insecure` or a 64-hex `tls_cert_sha256` pin, and run **Test Connection** (`POST /api/cluster/probe`).
+4. **Step 3 — Live Provisioning / Connection**: Watch real-time SSH installation stages (`connecting` → `uploading_binary` → `installing` with `--init-child` → `registering`) or connect immediately.
+5. **Step 4 — Ready & Manage**: Optionally add a 1-click starter inbound (`POST /api/nodes/:id/proxy/inbounds/quick-preset`), then click **Manage Server** (`enterChildPanel`) or switch via `#topbar-node-switch` anytime. All `/api/*` actions on Dashboard, Inbounds, Outbounds, Routes, SmartDNS, and Settings transparently proxy through `/api/nodes/:id/proxy/*`, while the top context banner lets you restart the child core or return to Master in one click.
+
+#### Manual Onboarding & Cluster Outbound Export
+1. **Prepare `Child` Nodes (`01`, `05`)**: Install `tachyon-ui v0.4.14` on each secondary VPS (`198.51.100.20`, `203.0.113.30`, or `[2001:db8::20]`), or run `tachyon-ui --init-child` with `TACHYON_CLUSTER_TOKEN` to initialize Child mode offline, and copy the **Cluster API Token (`node_api_token`)** from **Settings**.
+2. **Connect Children on `Master` (`05`, `07`)**: On `Master` (`panel.example.com`), open **Nodes (`#nodes`) → Add Location**, choose **`managed_tachyon_node` (`Master → Child API`)**, enter the Child panel base URL (IPv4, `[ipv6]`, or domain including any `web_base_path`) and `node_api_token`, configure `tls_insecure` or SHA-256 cert pinning if using HTTPS by IP, and pick a role (`direct`, `hybrid`, or `relay`).
 3. **Outbound Export & `cluster-link-*` (`05`, `04`)**: Enable **`auto_export_outbounds`** (or click `⇄ Outbound` from `#inbounds` when inspecting a Child). `Master` provisions a dedicated `cluster-link-<master_id>` service account on the Child (`Master → Child · ∞` badge, exempt from HWID/device limits) and registers `node-<id>-inb-<inb_id>` under **Outbounds (`#outbounds`)**.
-4. **Unified Subscription & `sub_configs` Sync (`03`, `07`)**: In **Subscriptions (`#subs`)**, check the desired local and managed Child nodes. Whenever you save, extend, disable, or rename (`old_sub_id`), `Master` pushes `sub_configs` metadata (device limits, `strict_hwid`, `devices`, `start_on_first_use`, reset strategy) and client credentials to every Child, aggregates `up`/`down` traffic and live `Online now: N IP` counts, and cleans up deleted subscriptions cluster-wide.
+4. **Unified Subscription & `sub_configs` Sync (`03`, `07`)**: In **Subscriptions (`#subs`)**, check the desired local and managed Child nodes. Whenever you save, extend, disable, or rename (`old_sub_id`), `Master` pushes `sub_configs` metadata (`device_limit`, `ip_limit`, `ip_limit_explicit`, `strict_hwid`, `devices`, `start_on_first_use`, reset strategy) and client credentials to every Child, aggregates `up`/`down` traffic and live `Online now: N IP` counts, and cleans up deleted subscriptions cluster-wide.
 
 ---
 
@@ -89,7 +98,7 @@ flowchart LR
 
 ---
 
-## Complete 34-Screen Visual Index (`v0.4.12`)
+## Complete Visual Screen Index (`v0.4.14`)
 
 | # | Screenshot | Screen / Feature | Chapter |
 | :---: | :--- | :--- | :--- |
@@ -105,7 +114,7 @@ flowchart LR
 | 10 | `../images/en/10-subscriptions-list.png` | Subscriptions Table, Online Badges & Saved Views | [03](03-subscriptions-and-covert-knock.md) |
 | 11 | `../images/en/11-sub-modal-nodes.png` | Subscription Editor — Tab 1: Nodes & Cluster | [03](03-subscriptions-and-covert-knock.md) |
 | 12 | `../images/en/12-sub-modal-balancers.png` | Subscription Editor — Tab 2: Balancers (`urltest`/`tiers`/`chain`) | [04](04-balancers-chain-and-routes.md), [10](10-tachyon-router-subscription-guide.md) |
-| 13 | `../images/en/13-sub-modal-devices-limits.png` | Subscription Editor — Tab 3: Devices & Limits (HWID) | [03](03-subscriptions-and-covert-knock.md) |
+| 13 | `../images/en/13-sub-modal-devices-limits.png` | Subscription Editor — Tab 3: Devices & Limits (HWID & IP) | [03](03-subscriptions-and-covert-knock.md) |
 | 14 | `../images/en/14-sub-modal-hosts-cdn.png` | Subscription Editor — Tab 4: Entry Hosts / CDN | [03](03-subscriptions-and-covert-knock.md) |
 | 15 | `../images/en/15-sub-modal-node-rules.png` | Subscription Editor — Tab 5: Node Rules & Strict Routing | [03](03-subscriptions-and-covert-knock.md), [04](04-balancers-chain-and-routes.md) |
 | 16 | `../images/en/16-sub-drawer-360.png` | 360° Subscription Inspector Drawer | [03](03-subscriptions-and-covert-knock.md) |
@@ -127,6 +136,15 @@ flowchart LR
 | 32 | `../images/en/32-core-diagnostics.png` | 5-Tab Live Core Diagnostics Console | [06](06-diagnostics-privacy-and-api.md) |
 | 33 | `../images/en/33-privacy-mask-alt-p.png` | Privacy Mask Mode (`Alt+P`) | [06](06-diagnostics-privacy-and-api.md) |
 | 34 | `../images/en/34-command-palette.png` | Global Command Palette (`Ctrl+K`) | [06](06-diagnostics-privacy-and-api.md) |
+| 35 | `../images/ui/en/ui-01-topbar-tools-menu.png` | Topbar Switcher (`#topbar-node-switch`) & Tools Menu | [01](01-installation-and-cli.md), [11](11-ui-every-tab-and-button-guide.md) |
+| 36 | `../images/ui/en/ui-08-node-add-modal.png` | Add Node Modal (`managed_tachyon_node`, TLS Pinning & Role) | [05](05-protocols-nodes-and-tgbot.md), [07](07-full-setup-and-cluster-guide.md) |
+| 37 | `../images/ui/en/ui-11-cluster-wizard-step1.png` | Cluster & Server Wizard — Step 1 (4 Scenarios) | [00](00-complete-guide.md), [07](07-full-setup-and-cluster-guide.md) |
+| 38 | `../images/ui/en/ui-12-cluster-wizard-ssh.png` | Cluster & Server Wizard — Step 2 (SSH Auto-Provisioning) | [00](00-complete-guide.md), [07](07-full-setup-and-cluster-guide.md) |
+| 39 | `../images/ui/en/ui-13-cluster-wizard-existing.png` | Cluster & Server Wizard — Step 2 (Existing Node + Probe) | [00](00-complete-guide.md), [07](07-full-setup-and-cluster-guide.md) |
+| 40 | `../images/ui/en/ui-14-child-context-banner.png` | Unified Master ↔ Child Context Banner & Proxy Mode | [01](01-installation-and-cli.md), [07](07-full-setup-and-cluster-guide.md) |
+| 41 | `../images/ui/en/ui-15-strategy-fuzzer-modal.png` | Packet Strategy Fuzzer (`desync` Sandbox & Benchmarks) | [06](06-diagnostics-privacy-and-api.md), [11](11-ui-every-tab-and-button-guide.md) |
+| 42 | `../images/ui/en/ui-16-ai-doctor-overview.png` | AI Doctor v3.0 — 6-Subsystem Health & 1-Click Fixes | [06](06-diagnostics-privacy-and-api.md), [11](11-ui-every-tab-and-button-guide.md) |
+| 43 | `../images/ui/en/ui-17-ai-doctor-chat.png` | AI Doctor v3.0 — RAG Knowledge Base & LLM Chat | [06](06-diagnostics-privacy-and-api.md), [11](11-ui-every-tab-and-button-guide.md) |
 
 ---
 
