@@ -1,12 +1,12 @@
-# 0. Сводный путеводитель: от чистого сервера до продакшена (Tachyon-UI v0.4.14)
+# 0. Сводный путеводитель: от чистого сервера до продакшена (Tachyon-UI v0.4.23)
 
 [English version](../en/00-complete-guide.md) | [К оглавлению](../../README.ru.md) | [Полный справочник UI](./11-ui-every-tab-and-button-guide.md) | [Каталог 27 протоколов](./protocols/README.md)
 
-Этот документ объединяет всю архитектуру **Tachyon-UI `v0.4.14`** в единую карту внедрения: от первого входа после установки на чистом VPS до единого мультинодового кластера `Master ↔ Child`, роутерных подписок `Tachyon 2.0`, встроенного `SmartDNS v2 / GeoHide`, **Packet Strategy Fuzzer**, **AI Doctor v3.0** и коммерческого сервиса через Telegram-бота.
+Этот документ объединяет всю архитектуру **Tachyon-UI `v0.4.23`** (`tachyon-core 0.7.0-rc.1`) в единую карту внедрения: от первого входа через **Setup Wizard** и серверного CLI **`tachyon-panel ctl`** до единого мультинодового кластера `Master ↔ Child` (со сквозным Dual-Stack IPv6 `::`, автосинхронизацией и Offline-First Delta Sync), доменных ролей (`SubOnly`, `CdnIpPool`, ECH, Split xHTTP, `decoy_upstream`), RBAC и Scoped API Keys (`tyk_*`), роутерных подписок `Tachyon 2.0`, встроенного `SmartDNS v2 / GeoHide`, **Packet Strategy Fuzzer**, **AI Doctor v3.0** и коммерческого сервиса через Telegram-бота.
 
 > **Новые исчерпывающие справочники:**
 > - [Полный справочник по всем вкладкам, кнопкам и модалкам UI](./11-ui-every-tab-and-button-guide.md) — точное описание каждого элемента управления, модальных окон, горячих клавиш и режимов интерфейса.
-> - [Каталог 27 протокольных гайдов](./protocols/README.md) — технические паспорта каждого протокола в `tachyon-ui v0.4.14` + `tachyon-core 0.6.9` (включая [01. TewFai](./protocols/01-tewfai.md), [02. VLESS](./protocols/02-vless.md), [03. Hysteria2](./protocols/03-hysteria2.md), [04. TUIC](./protocols/04-tuic.md), [08. AnyTLS](./protocols/08-anytls.md), [11. MASQUE](./protocols/11-masque.md), [21. WireGuard](./protocols/21-wireguard.md), [22. AmneziaWG](./protocols/22-amneziawg.md), [24. Desync](./protocols/24-desync.md), [27. Балансировщики и Chain](./protocols/27-balancers-and-chain.md)).
+> - [Каталог 27 протокольных гайдов](./protocols/README.md) — технические паспорта каждого протокола в `tachyon-ui v0.4.23` + `tachyon-core 0.7.0-rc.1` (включая [01. TewFai](./protocols/01-tewfai.md), [02. VLESS](./protocols/02-vless.md), [03. Hysteria2](./protocols/03-hysteria2.md), [04. TUIC](./protocols/04-tuic.md), [08. AnyTLS](./protocols/08-anytls.md), [11. MASQUE](./protocols/11-masque.md), [21. WireGuard](./protocols/21-wireguard.md), [22. AmneziaWG](./protocols/22-amneziawg.md), [24. Desync](./protocols/24-desync.md), [27. Балансировщики и Chain](./protocols/27-balancers-and-chain.md)).
 
 ![Экран входа Tachyon-UI](../images/ru/01-login.png)
 
@@ -14,9 +14,9 @@
 
 ---
 
-## 1. Архитектура платформы `v0.4.14`
+## 1. Архитектура платформы `v0.4.23`
 
-В `Tachyon-UI v0.4.14` панель управления, движок `tachyon-core`, DNS/SNI-прокси `SmartDNS v2`, веб-маскировка `SiteEngine` и контроллер единого кластера `Master ↔ Child` работают внутри единого статического Rust-бинарника, а при необходимости закрываются внешним фронтендом `Unified 443 Front (NGINX + Core)` на единственном публичном порту `443` TCP/UDP.
+В `Tachyon-UI v0.4.23` панель управления, движок `tachyon-core`, DNS/SNI-прокси `SmartDNS v2`, веб-маскировка `SiteEngine` и контроллер единого кластера `Master ↔ Child` работают внутри единого статического Rust-бинарника, а при необходимости закрываются внешним фронтендом `Unified 443 Front (NGINX + Core)` на единственном публичном порту `443` TCP/UDP.
 
 ```mermaid
 flowchart LR
@@ -32,7 +32,7 @@ flowchart LR
         SITE["SiteEngine + Loopback Masquerade (:18080)"]
     end
 
-    subgraph MASTER["Узел Master (Tachyon-UI v0.4.14)"]
+    subgraph MASTER["Узел Master (Tachyon-UI v0.4.23)"]
         PANEL["Веб-панель + REST API + TG-бот / Mini App"]
         CORE_M["tachyon-core (L7 127.0.0.1 + REALITY + UDP :443 Hy2/TUIC)"]
         SDNS["SmartDNS v2 (:53 / DoH / DoT + SNI-прокси)"]
@@ -61,13 +61,13 @@ flowchart LR
     SDNS -->|"выход direct / socks5 / Child-мост"| CORE_C
 ```
 
-### Ключевые обновления `v0.4.14`
+### Ключевые обновления `v0.4.21–v0.4.23`
 
-- **Единое управление кластером `Master ↔ Child` и Мастер подключения:** постоянный переключатель серверов в шапке и мобильном меню, кнопка **«Управлять»** во вкладке `#nodes`, синий контекст-баннер с быстрым переключением дочерних нод, статусом/рестартом ядра и бейджами `Master` на глобальных вкладках через прозрачный прокси `/api/nodes/:id/proxy/*`. 4-шаговый Мастер кластера поддерживает авто-установку по SSH (`--init-child`, выбор стартового инбаунда, авто-фаервол) и подключение готовых панелей с авто-назначением ролей (`master` / `child`).
-- **Сквозной IPv6 и TLS-пиннинг:** ноды кластера и установщик поддерживают адреса `[ipv6]:port`, режим `curl -g` и `curl -6` fallback, опцию `tls_insecure` для self-signed сертификатов и пиннинг по отпечатку `SHA-256` (`tls_cert_sha256`).
-- **Packet Strategy Fuzzer и AI Doctor v3.0:** в меню «Инструменты» и на дашборде доступны подбор DPI-стратегий `desync` (анализ Stage 0 и рейтинг стратегий в песочнице ядра) и **AI Doctor v3.0** (диагностика 6 подсистем по 14 проверкам, 1-click исправления с откатом, RAG-база и LLM-чат).
-- **Раздельные лимиты подписок HWID и IP:** независимые ограничения привязанных устройств (`device_limit`) и одновременных уникальных IP в ядре (`ip_limit` + `ip_limit_explicit`) с синхронизацией на дочерние серверы, а также выровненные цвета графика скорости (`↓ Download` — зелёный, `↑ Upload` — синий).
-- **TewFai REALITY, SmartDNS DoH и Desync:** готовые пресеты `TewFai REALITY` с автоматическим `quic.tls`, кнопка **«Без https://»** для роутеров, автоматическая миграция параметров `desync` под `tachyon-core 0.6.9`, глобальная палитра команд (`Ctrl+K`), **Live Connections Dock** (`` Ctrl+` ``), режим приватности (`Alt+P`) и 16 тем.
+- **RBAC, квоты, API-ключи `tyk_*` и OpenAPI 3.1.0:** роли `Owner`, `Operator` и `Reseller` (изоляция подписок и фоновый контроль квот раз в 60с), Scoped API Keys (`read_only`, `billing`, `admin` через `X-API-Key`), схема `GET /api/openapi.json` и серверный CLI **`tachyon-panel ctl`** (`status`, `url`, `reset-pass`, `backup`, `restore`, `operators`, `menu`).
+- **Доменные профили (`DomainRole`), `SubOnly`, CDN IP Pool и `Decoy Reverse Proxy`:** выделенные роли `Direct`, `Cdn`, `CdnIpPool` (с замером `probe-cdn`), `Worker`, `Relay` и строго изолированный **`SubOnly`** (`/` и `/api/*` возвращают `404`), `decoy_upstream`, ECH (`ech=1`) и Split xHTTP (`downloadSettings`).
+- **Единый кластер `Master ↔ Child`, Offline-First Delta Sync и сквозной Dual-Stack IPv6 (`::`):** мгновенная автосинхронизация клиентов и `cached_remote_inbounds` при добавлении нод и прокси-инбаундов, дельта-курсор (`last_sync_seq`, `pending_delta_count`, кнопка `Sync Delta`), 4-шаговый Мастер кластера, корректное оборачивание `[ipv6]:port` и авто-включение `listen_addr = "::"`.
+- **Масштабирование подписок и надёжность ядра:** режим **Child-Only**, мультиформатные суффиксы `/sub/<id>/{auto,clash,singbox,wg,wireguard,raw,openwrt}`, **Bulk Create** (до 1000 подписок, лимит `N × M ≤ 10 000`), CSV/JSON импорт с `Dry Run`, Preview / URI Inspector / Core Config Diff, pre-flight `tachyon-core check -c` + SHA-256 skip неизменного конфига.
+- **Packet Strategy Fuzzer, AI Doctor v3.0, раздельные лимиты HWID/IP и 16 тем** без ресурсоёмкого `backdrop-filter`.
 
 ### Навигатор по разделам документации (`01..11` и `protocols/`)
 
@@ -106,7 +106,7 @@ flowchart LR
 
 Подходит, когда у вас несколько собственных VPS (`node-de.example.com` `198.51.100.20`, `relay.example.com` `203.0.113.30`) и нужна единая управляемая подписка + каскадные релеи без стороннего гранта.
 
-- [ ] **Шаг 1. Подготовка `Master` и `Child` серверов.** Разверните `Tachyon-UI v0.4.14` на каждом сервере (или поручите установку новому 4-шаговому Мастеру кластера по SSH). На готовом дочернем узле скопируйте `node_api_token` из **Настройки → Кластерный API (Master → Child API)**. → [Глава 1](01-installation-and-cli.md), [Глава 5](05-protocols-nodes-and-tgbot.md), [Глава 7](07-full-setup-and-cluster-guide.md)
+- [ ] **Шаг 1. Подготовка `Master` и `Child` серверов.** Разверните `Tachyon-UI v0.4.23` на каждом сервере (или поручите установку новому 4-шаговому Мастеру кластера по SSH). На готовом дочернем узле скопируйте `node_api_token` из **Настройки → Кластерный API (Master → Child API)**. → [Глава 1](01-installation-and-cli.md), [Глава 5](05-protocols-nodes-and-tgbot.md), [Глава 7](07-full-setup-and-cluster-guide.md)
 - [ ] **Шаг 2. Регистрация Child на Master (`#nodes`).** На `Master` добавьте локации с типом **`managed_tachyon_node`**, выберите роль (`direct`, `hybrid` или `relay`) и при необходимости включите **`auto_export_outbounds`**, чтобы все инбаунды Child автоматически появились в `#outbounds` на Master. → [Глава 5](05-protocols-nodes-and-tgbot.md)
 - [ ] **Шаг 3. Управление инбаундами и странами.** В `#inbounds` переключайтесь на нужную Child-ноду, размечайте коды стран и проверяйте статус служебного туннеля **`cluster-link-*`** (в таблице подписок помечен бейджем `Master → Child · ∞` без HWID-ограничений). → [Глава 3](03-subscriptions-and-covert-knock.md), [Глава 5](05-protocols-nodes-and-tgbot.md)
 - [ ] **Шаг 4. Зеркалирование подписок и лимитов.** Убедитесь, что синхронизация передаёт `sub_configs`, `device_limit` и HWID-устройства на Child-панель; живой счётчик `Онлайн сейчас: N IP` в таблице и 360°-инспекторе агрегирует активные сессии. → [Глава 3](03-subscriptions-and-covert-knock.md)
@@ -139,7 +139,7 @@ flowchart LR
 - [ ] **Шаг 3. Настройка бота и тарифов (`#tgbot`).** Укажите токен бота, `admin_tg_ids`, параметры триала, реферальную программу, способы оплаты (СБП, платёжная ссылка, `@CryptoBot`, Telegram Stars) и тарифную сетку (привязанную к профилям подписок). → [Глава 5](05-protocols-nodes-and-tgbot.md)
 - [ ] **Шаг 4. Ваучеры и проверка в Live-симуляторе.** Сгенерируйте партию ваучеров для `/redeem`, протестируйте сценарий покупки в **Интерактивном предпросмотре бота (Live-симулятор)** и включите автобэкапы и алерты администратору (`auto_backup_hours`, Zero-Traffic Watchdog). → [Глава 5](05-protocols-nodes-and-tgbot.md)
 
-### Сценарий 6. Единый кластер `Master ↔ Child` через Мастер подключения (`v0.4.14`)
+### Сценарий 6. Единый кластер `Master ↔ Child` через Мастер подключения (`v0.4.23`)
 
 Подходит, когда нужно за несколько минут объединить новые чистые VPS (IPv4 или IPv6) и готовые панели `Tachyon-UI` в единую консоль управления без ручного копирования конфигов.
 

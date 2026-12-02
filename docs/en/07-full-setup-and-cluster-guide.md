@@ -2,7 +2,7 @@
 
 [Back to Index](../../README.md) | [Chapter 6 — Diagnostics & API](06-diagnostics-privacy-and-api.md) | [UI Tab & Button Reference](11-ui-every-tab-and-button-guide.md) | [Protocol Guides Catalog](protocols/README.md) | [Русский](../ru/07-full-setup-and-cluster-guide.md) | [Next: Chapter 8 — SmartDNS / GeoHide](08-smartdns-geohide-guide.md)
 
-This is a complete A-to-Z walkthrough for **`tachyon-ui v0.4.14`**: how to set up your primary server (`Master`), provision or connect additional `tachyon-ui` servers (`Child`) via the **4-Step Cluster Wizard**, manage all Child panels inside a single browser tab, combine every location into **a single unified subscription** with split HWID/IP limits, configure cross-server relays via `Outbounds`, and avoid common pitfalls (such as `"Access key required"` prompts and `NaiveProxy` / `MASQUE` certificate errors).
+This is a complete A-to-Z walkthrough for **`tachyon-ui v0.4.23`** + **`tachyon-core 0.7.0-rc.1`**: how to set up your primary server (`Master`) with the **Setup Wizard** and **`tachyon-panel ctl`** CLI, enable end-to-end **Dual-Stack IPv6 (`::`)**, configure stealth cover (`SiteEngine` / **Decoy Reverse Proxy**) and `Unified 443 Front`, provision or connect Child nodes with **instant auto-sync** and **Offline-First Delta Sync**, deliver unified or **Child-Only** subscriptions with multi-format path suffixes, **Bulk Create** & CSV/JSON migration, **Multi-Domain Profiles (`SubOnly`, CDN IP Pool, ECH, Split xHTTP)**, **RBAC & Scoped API Keys (`tyk_*`)**, and troubleshoot empty subscriptions or IPv6 issues.
 
 ---
 
@@ -16,20 +16,22 @@ This is a complete A-to-Z walkthrough for **`tachyon-ui v0.4.14`**: how to set u
                                              │
             1) Fetches unified subscription  │  2) Connects directly to
                from Master                   │     Master and Child 1..N
+               (/sub/<id>/auto|clash|raw)    │     (IPv4, [IPv6], or CDN/ECH)
                                              ▼
 ┌────────────────────────────────────┐               ┌───────────────────────────────────┐
 │        Primary Server (Master)     │  Master→Child │     Personal Server 1 (Child DE)  │
-│          tachyon-ui v0.4.14        ├──────────────►│         tachyon-ui v0.4.14        │
+│          tachyon-ui v0.4.23        ├──────────────►│         tachyon-ui v0.4.23        │
 │                                    │  REST API     │                                   │
 │ • Stores subscriptions (#subs)     │ /proxy/* +    │ • Managed inside 1 Master tab     │
-│ • Syncs clients, HWID & IP limits  │ Bearer Token  │ • Auto-promoted to Child role     │
+│ • Instantly syncs clients +        │ Bearer Token  │ • Receives clients + sub_configs  │
+│   sub_configs (HWID/IP limits)     │ + Delta Sync  │   (synced_from_master)            │
 │ • Can build relays (Outbounds)     ├───────┐       │ • Reports traffic telemetry       │
 └────────────────────────────────────┘       │       └───────────────────────────────────┘
                                              │
                                              │       ┌───────────────────────────────────┐
-                                             └──────►│     Personal Server 2 (Child NL)  │
-                                                     │         tachyon-ui v0.4.14        │
-                                                     │ • Joins the same unified sub      │
+                                             └──────►│     Personal Server 2 (Child FI)  │
+                                                     │         tachyon-ui v0.4.23        │
+                                                     │ • IPv4 / IPv6: https://[...]:2053 │
                                                      │ • Or acts as relay / hybrid       │
                                                      └───────────────────────────────────┘
 ```
@@ -40,8 +42,8 @@ Before starting, distinguish between **two scenarios**:
 
 | UI Location | Mode / Action | Purpose | Access Grant Required? |
 | :--- | :--- | :--- | :--- |
-| **Nodes → Add Location** | `managed_tachyon_node` (**Personal Managed Node `Master → Child API`**) | Full control over your own `tachyon-ui` servers: edit child inbounds directly in Master's **Inbounds** tab, include/exclude servers per subscription, auto-sync clients/quotas/`sub_configs`/devices, export inbounds to **Outbounds** | **No** (always available) |
-| **Nodes → Add Location** | `tachyon_node` (**Remote Tachyon-UI Subscription**) | Read-only import of nodes from a specific subscription on another `tachyon-ui` server (accepts base panel URL + `remote_sub_id`, or a full `/sub/<id>` URL) | **No** (for direct node import; reseller cascade disabled) |
+| **Nodes → Add Location** | `managed_tachyon_node` (**Personal Managed Node `Master → Child API`**) | Full control over your own `tachyon-ui` servers: edit child inbounds directly in Master's **Inbounds** tab, include/exclude servers per subscription, instant client/`sub_configs` sync, Offline-First Delta Sync, export inbounds to **Outbounds** | **No** (always available) |
+| **Nodes → Add Location** | `tachyon_node` (**Remote Tachyon-UI Subscription**) | Read-only import of nodes from a specific subscription on another `tachyon-ui` server (accepts base panel URL + `remote_sub_id`, or a full `/sub/<id>` URL) | **No** (reseller cascade disabled) |
 | **Nodes → Add Location** | `sub_url` (**External Subscription URL**) | External provider subscription URL with client header emulation (`User-Agent`, `x-hwid`, OS, model) | **Yes** |
 | **Nodes → Add Location** | `manual_uris` (**Batch URI List**) | Manual import of arbitrary `vless://`, `hy2://`, `tuic://` URI lists | **Yes** |
 | **Nodes → Re-wrap Subscription (Reselling)** | Cascade Reseller Wizard (`#modal-cascade`) | Pulls a third-party subscription and re-wraps it behind your own inbound protocol | **Yes** |
@@ -51,7 +53,7 @@ Before starting, distinguish between **two scenarios**:
 
 ## 2. Step 1 — Preparing the Primary Server (`Master`)
 
-### 2.1. Installation & Initial Login
+### 2.1. Installation, Setup Wizard & Initial Login
 
 On a clean VPS (Ubuntu / Debian / RHEL / Alpine Linux), run the one-command installer:
 
@@ -59,258 +61,258 @@ On a clean VPS (Ubuntu / Debian / RHEL / Alpine Linux), run the one-command inst
 bash <(curl -Ls https://raw.githubusercontent.com/Dushnilin/tachyon-ui/main/install.sh)
 ```
 
-The script installs the static `/opt/tachyon-ui/tachyon-ui` (or `/usr/local/bin/tachyon-ui`) binary, `tachyon-ui` systemd service, and `tachyon-panel` CLI, opens the panel port in the firewall, and prints the login URL and temporary credentials.
+The script installs `/opt/tachyon-ui/tachyon-ui`, the `tachyon-ui.service` systemd unit, and `/usr/local/bin/tachyon-panel`, opens the panel port in the firewall (IPv4 and IPv6), and prints the login URL (auto-wrapping IPv6 hosts in `[...]`) and temporary admin password. Readiness checks probe `127.0.0.1` and fall back to `[::1]`.
 
-Immediately after your first sign-in, open **Settings**:
-1. Change the default admin password (and username if desired).
-2. Set a hidden `web_base_path` (e.g., `/adm-9x4k/`) so the panel is not served on root `/`.
-3. Verify that **Automated Firewall Management (`auto_firewall_enabled`)** is enabled — whenever you create or re-port inbounds, `tachyon-ui` safely reconciles `UFW` / `firewalld` / `iptables` without touching your manual rules or SSH.
-4. On the **Dashboard**, confirm that `tachyon-core` status is **Running** (click **Apply / Start** if needed).
+Starting in `v0.4.23`, your very first login opens the guided **Setup Wizard** (`POST /api/setup/complete`):
+1. **Change the admin password** and choose the UI language (**`RU` / `EN`**).
+2. **Choose panel role (`panel_role`):** **`Master`** (primary subscription/cluster controller) or **`Child`** (cluster worker node).
+3. **Set `public_host`:** your domain, IPv4, or IPv6 address used when generating subscription URLs and client URIs.
 
-### 2.2. Base Inbounds on `Master` & the `NaiveProxy` / `MASQUE` TLS Rule
+> Existing servers upgraded to `v0.4.23` automatically migrate `setup_completed = true` on startup so live installations are never interrupted by the wizard.
 
-On initial startup, `tachyon-ui` seeds a starter set of inbounds (`#inbounds`):
+After completing the wizard, review **Settings**:
+- Set a hidden `web_base_path` (e.g., `/adm-9x4k/`) so the admin panel is not exposed on `/`.
+- Verify **Automated Firewall Management (`auto_firewall_enabled`)** is enabled (`UFW` / `firewalld` / `iptables` / `ip6tables`).
+- Confirm on **Dashboard** that `tachyon-core` (`0.7.0-rc.1`) is **Running**.
+
+### 2.2. Server CLI (`tachyon-panel ctl`)
+
+Use the built-in server CLI (`tachyon-ui ctl`, wrapped by `/usr/local/bin/tachyon-panel`) over SSH for routine operations without manual JSON edits:
+
+```bash
+# Panel summary: role, TLS mode, listen_addr, public_host, URL, inbounds/subs/operators/nodes
+tachyon-panel ctl status     # or: tachyon-panel status
+
+# Print effective panel URL (handles [IPv6], HTTPS/port, web_base_path, and curl -6 fallback)
+tachyon-panel url            # or: tachyon-panel ctl url
+
+# Reset admin or RBAC operator password
+tachyon-panel ctl reset-pass --user admin --pass 'NewStrongPass!2026'
+
+# List configured RBAC operators and roles
+tachyon-panel operators      # or: tachyon-panel ctl operators
+
+# Full node backup & restore (.tar.gz / .tybk; ctl stops and restarts tachyon-ui cleanly)
+tachyon-panel ctl backup /root/tachyon-backup.tar.gz
+tachyon-panel ctl restore /root/tachyon-backup.tar.gz
+
+# Interactive control menu
+tachyon-panel menu
+```
+
+### 2.3. Enabling Dual-Stack IPv6 (`listen_addr = "::"`)
+
+To accept both **IPv4** and **IPv6** traffic on the panel, `/sub/<id>` endpoints, and `tachyon-core` inbounds:
+
+1. **Fresh installs on IPv6 hosts (`--reset-creds` / `--init-child`):** when `public_host` is an IPv6 address, `tachyon-ui` automatically sets both `settings.listen_addr` and default inbounds to `"::"`.
+2. **Existing servers:**
+   - Set **Panel Listen Address (`listen_addr`) = `::`** in **Settings**, switch inbounds to `:: (All IPv4 + IPv6)`, and run **Apply Core**.
+   - Restart the panel service so the primary listener rebinds to `[::]:2053`: `systemctl restart tachyon-ui`.
+3. **Verify kernel dual-stack, firewall, and sockets:**
+   ```bash
+   sysctl net.ipv6.bindv6only net.ipv6.conf.all.disable_ipv6   # both should be 0
+   ufw allow 2053/tcp && ufw allow 8441/tcp                    # or ip6tables
+   ss -tlnp | grep -E ':(2053|8441) '                          # expected: *:2053 / [::]:2053
+   curl -sk -g -I "https://[::1]:2053/api/status"              # always pass -g for [...]
+   ```
+
+> [!TIP]
+> As of `v0.4.23`, both `resolve_subscription_url` and the UI `getSubPublicOrigin` helper properly bracket bare IPv6 `public_host`/`tls_domain` values (`https://[2001:db8::1]:2053/sub/<id>`) without misinterpreting IPv6 colons as a port separator, and URI/outbound builders ignore `[::]`, `::1`, and `[::1]` when resolving public endpoints.
+
+### 2.4. Base Inbounds on `Master` & the `NaiveProxy` / `MASQUE` TLS Rule
 
 ![Inbounds List on Master](../images/en/04-inbounds-list.png)
 
 > [!IMPORTANT]
 > **TLS Certificate Rule for `NaiveProxy HTTP/3 QUIC`, `MASQUE HTTP/3`, and `Trojan TLS`:**
 > These protocols require a **bound domain and trusted TLS certificate (Let's Encrypt)** matching the client's SNI.
-> - On a **bare-IP server with no domain** (or before issuing a certificate), clients (especially routers and TLS-strict client apps) fail with certificate mismatch errors such as `certificate not valid for name "www.bing.com"` or `504` timeouts.
-> - **Without a domain:** disable or delete `NaiveProxy HTTP/3 QUIC` and `MASQUE HTTP/3` (or issue a Let's Encrypt domain certificate via **Setup Wizard → Domain & TLS**). Use `VLESS + REALITY`, `TewfAI`, `Hysteria2`, `TUIC`, `ShadowTLS v3`, or `WireGuard / AmneziaWG` on bare-IP hosts.
-> - `tachyon-ui v0.4.14` exports `keep_alive_period: "20s"` and `idle_timeout: "50s"` on `MASQUE` and `NaiveProxy` for stable router probes, and uses the bound certificate domain automatically — a valid domain certificate is still mandatory for those protocols.
+> - On a **bare-IP server with no domain** (or before issuing a certificate), disable or delete `NaiveProxy HTTP/3 QUIC` and `MASQUE HTTP/3` and use `VLESS + REALITY`, `TewfAI`, `Hysteria2`, `TUIC`, `ShadowTLS v3`, or `WireGuard / AmneziaWG` instead.
 
-Assign a 2-letter ISO country code (`DE`, `FI`, `NL`, etc.) to each inbound on `Master` (individually or via **Batch Set Country**) so nodes display country flags and join per-country balancers automatically.
+Assign a 2-letter ISO country code (`DE`, `FI`, `NL`, etc.) to each inbound so nodes display country flags and join per-country balancers automatically.
 
-### 2.3. Domain, TLS & `Unified 443 Front` (Recommended for Production)
+### 2.5. Stealth Cover (`SiteEngine`, `Decoy Reverse Proxy`), Domain, TLS & `Unified 443 Front`
 
-If your `Master` has a domain whose DNS `A` record points to the VPS IP:
-1. Open **Setup Wizard → Domain & TLS** (see [Chapter 2](02-stealth-web-domain-tls.md)).
-2. Issue a Let's Encrypt certificate (`HTTP-01` or `Cloudflare DNS-01`).
-3. Pick a binding profile:
-   - **`dual_single_port`** — panel on its own port (e.g. `2053`), inbounds on separate ports.
-   - **`unified_443_front`** — **NGINX + Core on a single port `443` TCP/UDP**: hidden `web_base_path` panel, L7 transports (WS/gRPC/XHTTP), `REALITY` via `ssl_preread`, and UDP protocols (`Hysteria2`/`TUIC`) sharing `:443` with an isolated loopback masquerade on `127.0.0.1:18080`.
-4. Click **Apply to NGINX**: `tachyon-ui` detects the installed `nginx -v` (`listen ... ssl http2;` vs `http2 on;`), preserves system worker `user`, deduplicates `:18080` locations, backs up the config, validates with `nginx -t -e /dev/stderr`, and automatically rolls back on error.
+If your `Master` has a domain (`A` / `AAAA` DNS record pointing to the VPS):
+1. Open **Setup Wizard → SiteEngine** (see [Chapter 2](02-stealth-web-domain-tls.md)) to pick a multi-page cover site or upload a `.zip` bundle (`<= 15 MB`).
+   - Optionally configure **Decoy Reverse Proxy (`decoy_upstream`)** in **Settings** (`PUT /api/settings`) to proxy unmatched HTTP requests transparently to a real external cover website instead of serving a static 404.
+2. Open **Setup Wizard → Domain & TLS**, issue a Let's Encrypt certificate (`HTTP-01` or `Cloudflare DNS-01`), choose **`dual_single_port`**, **`unified_443_front`** (NGINX + Core on `:443` TCP/UDP with `ssl_preread` and loopback UDP masquerade `:18080`), or **`unified_443_native`**, and click **Apply to NGINX**.
+
+> [!NOTE]
+> Under **`unified_443_front`**, `REALITY` stream forwarding does not inject `proxy_protocol`, so L7 requests proxied via NGINX `:443` arrive at the panel from `127.0.0.1`. Use the direct panel port (`:2053`) when binding client external IPs via SmartDNS `/dns-bind/<token>`.
 
 ---
 
-## 3. Step 2 — Adding Child Servers via the 4-Step Cluster Wizard (No Access Grant Required)
-
-In **`tachyon-ui v0.4.14`**, you no longer need to configure Child servers blindly by hand—open **Nodes (`#nodes`) → Cluster Wizard** (also available from **Dashboard → Cluster Wizard / SSH**, **Tools → Cluster & Server Wizard**, or `+ Cluster Wizard...` in the topbar switcher):
+## 3. Step 2 — Adding Child Servers via the 4-Step Cluster Wizard
 
 ![4-Step Cluster Wizard — Step 1 Scenario Selection](../images/ui/en/ui-11-cluster-wizard-step1.png)
 
-> [!NOTE]
-> Use **Cluster Wizard** or **Add Manually (`Add Location`)**, not **Re-wrap Subscription (Reselling)**. The reseller cascade wizard is exclusively for third-party subscriptions and always requires an access grant.
-
-When you create or connect any Child server, `tachyon-ui` **automatically promotes** the local panel to `panel_role = "master"` (generating its `node_api_token` if needed) and configures the connected node as `panel_role = "child"` (`POST /api/cluster/role`).
-
----
+Open **Nodes (`#nodes`) → Cluster Wizard** (or **Dashboard → Cluster Wizard / SSH**, or `+ Cluster Wizard...` in the topbar switcher).
 
 ### Flow A (Recommended): Provision a Fresh VPS Over SSH
 
 ![Cluster Wizard — Flow A: SSH Auto-Provisioning](../images/ui/en/ui-12-cluster-wizard-ssh.png)
 
-Use Flow A when you have a clean Ubuntu / Debian / RHEL / Alpine VPS and SSH credentials:
+1. Select **New Clean VPS over SSH**.
+2. Enter **VPS IP (IPv4 / IPv6) or Domain**, SSH credentials (held strictly in memory), **Child Panel Port** (`2053`), **Country**, **Cluster Role** (`direct`, `hybrid`, or `relay`), **Starter Inbound** (`vless_reality`, `vless_xhttp_reality`, `tewfai`, `hysteria2`, `tuic`), and toggle **Dual-Stack IPv6 (`::`)** (auto-enabled when an IPv6 address is entered).
+3. Click **Install & Connect →** (`POST /api/cluster/ssh-provision/start`). Once finished, `Master` automatically syncs existing Master subscription clients onto the new Child node.
 
-1. **Step 1 (Scenario):** Click **New Clean VPS over SSH**.
-2. **Step 2 (Parameters):**
-   - **VPS IP (IPv4 / IPv6) or Domain**, **SSH Port** (default `22`), **SSH User** (`root`), and **Authentication** (`Private SSH Key` OpenSSH/PEM or `Password` — held strictly in memory and cleared immediately after launch).
-   - **Child Panel Port** (default `2053`), **Server Name**, **Country**, and **Cluster Role** (`direct`, `hybrid`, or `relay`).
-   - **Starter Inbound After Install:** optionally choose `vless_reality` *(recommended)*, `vless_xhttp_reality`, `tewfai`, `hysteria2`, `tuic`, or `none`, plus **Masquerade SNI** (default `www.microsoft.com`).
-   - **Toggles:** **Dual-Stack IPv6 (`::`)**, **Push Binary from Master** (copies the Linux ELF binary from `Master` for faster deployment), and **Auto-export Outbounds for Cascade on Master**.
-3. **Step 3 (Live Provisioning):** Click **Install & Connect →** (`POST /api/cluster/ssh-provision/start`). Watch the 5-stage progress bar and live SSH installer log (`--init-child` initializes `panel_role = "child"` and `TACHYON_CLUSTER_TOKEN` atomically on the target VPS). You can click **Stop Provisioning** (`POST /api/cluster/ssh-provision/cancel`) anytime.
-4. **Step 4 (Done):** Once registered on `Master`, you can immediately create or switch starter inbounds (`POST /api/nodes/:id/proxy/inbounds/quick-preset`), jump straight to **Open Server Inbounds**, or click **Enter Server Management** (`Manage`).
-
----
-
-### Flow B: Connect an Existing Tachyon-UI Server (IPv4 / `[IPv6]` / Domain)
+### Flow B: Connect an Existing Tachyon-UI Server (IPv4, `[IPv6]`, or Domain)
 
 ![Cluster Wizard — Flow B: Connect Existing Tachyon-UI Node](../images/ui/en/ui-13-cluster-wizard-existing.png)
 
-Use Flow B if `tachyon-ui v0.4.14` is already installed on the Child VPS (either manually via `install.sh` or switched to `Child` mode in Step 1 → **Make Panel Child**):
+1. On the Child server, copy the panel URL and `node_api_token` from **Cluster Wizard → Make Panel Child** (or **Settings → Cluster API Token**).
+2. On `Master`, open **Existing Tachyon-UI**:
+   - **Child Panel URL:** e.g. `https://198.51.100.20:2053`, **`https://[2001:db8::1]:2053`**, or `https://nl.example.com:2053/adm-9x4k` (base panel URL only — never `/sub/...`).
+   - Enable **Trust self-signed TLS (`tls_insecure`)** or paste a 64-hex **`tls_cert_sha256`** pin.
+3. Click **Test Connection** (`POST /api/cluster/probe`) → **Connect Server →** (`POST /api/nodes`).
 
-1. On the **Child** server, open **Cluster Wizard → Make Panel Child** (or **Settings → Cluster API Token (`node_api_token`)**) and copy the panel URL and Bearer token. Ensure port `2053` (or `443` under `Unified 443 Front`) is open in the Child's OS firewall and cloud security group.
-2. On **`Master`**, open **Cluster Wizard → Existing Tachyon-UI** (or **Nodes → Add Manually**):
-   - **Child Panel URL:** supports IPv4, **bracketed IPv6**, and domains with optional `web_base_path` (never `/sub/...`):
-     - `https://198.51.100.20:2053`
-     - `https://[2001:db8::1]:2053`
-     - `https://nl.example.com:2053/adm-9x4k`
-   - **Bearer API Token (`node_api_token`):** paste the Child's token.
-   - **Server Name**, **Country**, and **Cluster Role** (`direct`, `hybrid`, or `relay`).
-   - **TLS Trust & Pinning:**
-     - **Trust self-signed TLS (`tls_insecure`):** enabled by default for HTTPS panels on bare IPv4 / IPv6 addresses.
-     - **TLS Certificate SHA-256 Pin (`tls_cert_sha256`, optional):** paste a 64-character hex fingerprint for strict certificate pinning on self-signed HTTPS endpoints.
-3. Click **Test Connection** (`POST /api/cluster/probe`): `Master` normalizes the URL, verifies reachability, and prints `Connected: Tachyon v... · ping N ms · inbounds: N`.
-4. Click **Connect Server →** (`POST /api/nodes`). `Master` saves the node, auto-promotes both `Master` and `Child` roles, and advances to **Step 4 (Done)** where you can optionally provision a starter inbound (`quick-preset`) or jump into **Manage**.
+### IPv6 Child Node Checklist
+
+1. On the **Child** VPS: verify global IPv6 routing (`ip -6 addr show scope global`, `ip -6 route`), set `listen_addr = "::"`, set `public_host` to the Child's IPv6 if no domain is bound, and allow TCP/UDP ports in `ufw` / `ip6tables`.
+2. From **`Master`**, verify reachability (note the `-g` flag for brackets):
+   ```bash
+   curl -gkI https://[2001:db8::1]:2053/api/status
+   ```
+3. On **`Master`**, enter `https://[2001:db8::1]:2053`, keep `tls_insecure = true` (or set `tls_cert_sha256`), and choose role **`direct`** or **`hybrid`** so its nodes export into subscriptions.
+
+---
+
+## 4. Step 3 — Manual Node Setup, Instant Auto-Sync & Offline-First Delta Sync
 
 ![Multi-Node Cluster Table](../images/en/22-nodes-cluster.png)
 
-### Alternative (Read-Only): `Remote Tachyon-UI Subscription` (`tachyon_node`)
+- **Recommended (`managed_tachyon_node`):** full `Master ↔ Child` management without an access grant.
+- **Read-only (`tachyon_node`):** pulls an existing subscription from another `tachyon-ui` host without unified management or quota aggregation.
 
-Use this via **Nodes → Add Manually** only if you do not need single-tab administration or unified quota/device synchronization and simply want to pull an existing subscription from another `tachyon-ui` host:
-1. Select `Remote Tachyon-UI Subscription` (`tachyon_node`).
-2. Enter the base panel URL + `remote_sub_id` (default `tachyon-all`), **or** paste a full `/sub/<id>` URL — `tachyon-ui` automatically extracts the base URL and `remote_sub_id`, strips client-spoofing headers, and saves without requiring an access grant.
+### Instant Auto-Sync & Offline-First Delta Sync (`v0.4.23`)
+
+- **Zero-wait auto-sync:** `Master` immediately pushes clients and refreshes `cached_remote_inbounds` right after:
+  1. SSH provisioning finishes;
+  2. An online `direct`/`hybrid` node is added or saved (`POST /api/nodes`, `PUT /api/nodes/:id`);
+  3. Any inbound is created or updated on a Child via Master's proxy (`POST`/`PUT /api/nodes/:id/proxy/inbounds*`, including `quick-preset`).
+- **Offline-First Delta Sync:** if a Child node is temporarily unreachable, `Master` sets `pending_sync = true`, increments `pending_delta_count`, records `offline_since` and a redacted `last_sync_error`, and increments `last_sync_seq` on recovery. The **Nodes (`#nodes`)** tab displays a live **Cluster Health** banner (`total`, `online`, `offline`, `pending_deltas`, also exposed via `GET /api/status` under `cluster_health`) plus a **`Sync Delta`** button on each node row.
 
 ---
 
-## 4. Step 3 — Managing Child Servers Inside One Browser Tab (`Manage` & Child Context Banner)
+## 5. Step 4 — Managing Child Servers Inside One Browser Tab
 
 ![Blue Child Context Banner and Persistent Topbar Switcher](../images/ui/en/ui-14-child-context-banner.png)
 
-Once nodes are connected in `managed_tachyon_node` mode, you administer every Child server inside the **same `Master` browser tab**—no extra logins or browser tabs required:
-
-1. Enter Child mode in any of three ways:
-   - Click **Manage** (`enterChildPanel(..., 'dashboard')`) or **Inbounds** (`enterChildPanel(..., 'inbounds')`) on the node row in **Nodes (`#nodes`)**.
-   - Select the Child from the **persistent Topbar Node Switcher** (`#topbar-node-switch`) or the mobile navigation drawer.
-   - Click **Enter Server Management** on Step 4 of the **Cluster Wizard**.
-2. A **blue Child Context Banner** appears directly below the topbar showing the active Child's name, URL, `online`/`offline` badge, live `tachyon-core` status, a **quick switcher** across other Child nodes, **Restart Core** (restarts `tachyon-core` on that Child), and **← Back to Master**.
-3. Every request for **Dashboard**, **Inbounds**, **Outbounds**, **Routes**, **SmartDNS**, and **Settings** is transparently routed through `Master`'s proxy (`/api/nodes/:id/proxy/*`), while Master-only tabs (**Subs**, **Nodes**, **Bot & Billing**) remain clearly marked with a blue `Master` badge.
-4. In **Inbounds (`#inbounds`)**, creating, editing, toggling, or deleting inbounds reloads `tachyon-core` **only on that Child**; if a Child is temporarily offline, `Master` displays its cached inbound list cleanly without disrupting other nodes.
+Click **Manage** on any `managed_tachyon_node` row or select it from `#topbar-node-switch`. The blue **Child Context Banner** routes **Dashboard**, **Inbounds**, **Outbounds**, **Routes**, **SmartDNS**, and **Settings** through `/api/nodes/:id/proxy/*` on that Child, while **Subs**, **Nodes**, and **Bot & Billing** display a blue `Master` badge.
 
 ---
 
-## 5. Step 4 — Combining All Servers into ONE Unified Subscription (`#subs`)
-
-Now bundle `Master` and all connected Child servers (`direct` or `hybrid`) into **one unified subscription link**:
+## 6. Step 5 — Unified Subscriptions, Child-Only Mode, Multi-Format Suffixes & Bulk Tools
 
 ![Subscriptions List with Live Online Counters](../images/en/10-subscriptions-list.png)
 
-1. Open **Subscriptions (`#subs`)** on `Master`.
-2. Click **Create Subscription** (or **Edit** an existing one like `tachyon-all` / `main`).
-3. Configure identity, quotas, and **split HWID & IP limits**:
-   - **ID (`sub_id`):** unique Latin identifier (e.g. `vip-all` or `my-vpn`).
-   - **Traffic Quota (GB), Reset Strategy (`none` / `daily` / `weekly` / `monthly`), Expiry Days,** and **Start on First Use**.
-   - **Split Device (HWID) & Unique IP Limits** (Tab: **Devices & Limits**):
-     - **Device Limit (HWID, `device_limit`, `0 = ∞`):** caps how many distinct client hardware IDs (`x-hwid`) can bind to this subscription.
-     - **Unique IP Limit (`ip_limit`, `0 = ∞`):** enforced **independently** of the HWID device limit (`default_ip_limit` in **Settings**), capping simultaneous unique IP addresses without blocking legitimate multi-network roaming when set to `0`.
-     - **Strict HWID (`strict_hwid`):** requires `x-hwid` headers from compatible clients (`Happ`, `Tachyon`).
+### 6.1. Creating Subscriptions & Child-Only Mode
 
-   ![Subscription Modal — Split HWID & IP Limits](../images/en/13-sub-modal-devices-limits.png)
+1. Open **Subscriptions (`#subs`) → Create Subscription** (or **Edit**).
+2. Configure `sub_id`, `client_name`, traffic quota/reset strategy, expiry / **Start on First Use**, and split **Device Limit (HWID)** + **Unique IP Limit (`ip_limit`)**.
 
-   - **Hosts & CDN Overrides** (optional custom SNI/CDN domains per subscription):
+![Subscription Modal — Split HWID & IP Limits](../images/en/13-sub-modal-devices-limits.png)
 
-   ![Subscription Modal — Hosts & CDN Overrides](../images/en/14-sub-modal-hosts-cdn.png)
+![Subscription Modal — Selecting Local Inbounds & Cluster Nodes](../images/en/11-sub-modal-nodes.png)
 
-4. Under **Nodes & Locations**:
-   - Select the desired **local inbounds** on `Master` (`VLESS + REALITY`, `TewfAI`, `Hysteria2`, etc.).
-   - Under **Personal Cluster Nodes**, check the Child servers (`DE`, `NL`, `FI`, ...) you want included.
-   - *Note:* nodes with role **`relay`** are intentionally excluded from direct user delivery; set role to **`direct`** or **`hybrid`** to include them in unified subscriptions.
+3. **Child-Only Mode:** uncheck all local `Master` inbounds (`inbound_ids: []`) while keeping one or more `direct`/`hybrid` Child nodes selected. `Master` retains the client's UUID/password in `SubscriptionConfig`, syncs them to the Child servers, and serves `200 OK` subscriptions with Child nodes only.
 
-   ![Subscription Modal — Selecting Local Inbounds & Cluster Nodes](../images/en/11-sub-modal-nodes.png)
+### 6.2. Multi-Format Path Suffixes, Portal Language & Inspection Tools
 
-5. Click **Save**.
+Standard URL: `https://<domain-or-[IPv6]-or-IP>:<port>/sub/<sub_id>`
 
-### What Happens Under the Hood in `v0.4.14`
-- **Full `clients` + `sub_configs` Master → Child Synchronization (`POST /api/inbounds/sync-clients`):**
-  For every selected Child node, `Master` pushes both the `clients` list and the full **`sub_configs`** metadata (`remark`, `device_limit`, `ip_limit`, `ip_limit_explicit`, `strict_hwid`, bound **`devices`**, `traffic_reset_strategy`, `start_on_first_use`, `expire_duration_days`, `activated_at`), plus `delete_sub_ids` when nodes are unselected or deleted. The Child returns `{ ok, added, updated, deleted, sub_configs_synced }` so device limits, independent IP limits, HWID bindings, and on-hold activation behave identically whether a user connects to `Master` or `Child`.
-- **Service Tunnel `cluster-link-*` (`Master → Child · ∞`):**
-  Whenever you export a Child inbound as an outbound on `Master`, a protected service client named `cluster-link-<master_short>` is created on the Child. In `#subs`, it displays the **`Master → Child · ∞`** badge (`device_limit = 0`, unlimited devices, HWID enforcement disabled) and is never overwritten by normal subscription syncs.
-- **Live Online Counter (`Online now: N IP`):**
-  In `#subs` (and the 360° drawer), each subscription aggregates live active client IPs across `core.sub_online_ips` and `core.user_online_ips`, showing **`Online now: N IP`** in real time (or **`Active tunnel · N IP`** for `cluster-link-*` service tunnels).
-- **Unified Quota & Lifecycle Aggregation:**
-  Every 60 seconds `Master` polls `up`/`down` byte counters from every Child and adds them to the subscription's shared quota. When a subscription expires, hits its traffic cap, or is paused/renamed (`old_sub_id`), `Master` propagates the change across all linked nodes automatically.
+In addition to `?format=...`, `?country=DE,NL`, `?mode=...`, and `?lang=ru|en`, `v0.4.23` supports clean **path suffixes**:
+- `/sub/<id>/auto` — User-Agent/Accept auto-detection
+- `/sub/<id>/clash` — Clash Meta / Mihomo YAML
+- `/sub/<id>/singbox` — Sing-box / `tachyon-core` JSON
+- `/sub/<id>/wg` & `/sub/<id>/wireguard` — WireGuard / AmneziaWG `.conf`
+- `/sub/<id>/raw` — Plaintext URI list
+- `/sub/<id>/openwrt` — OpenWrt router JSON
 
-### Delivering the Unified Subscription Link
-Click **Links / Knock** or **Copy Link** on the subscription row:
-- **Standard subscription URL** (Happ, v2RayTun, Hiddify, v2rayN, Shadowrocket, Streisand):
-  `https://<your-domain-or-IP>:<port>/sub/<sub_id>`
-- Opening it in a browser (or `?format=html`) launches the **User Web Portal** with 1-click import buttons, QR code, and device management.
-- Supported URL parameters:
-  - `?format=clash` / `?format=mihomo` — Clash Meta / Mihomo / FlClash YAML with all locations and country/strategy balancers;
-  - `?format=singbox` / `?format=tachyon` — native JSON for `tachyon-core` / Tachyon 2.0 router and compatible clients;
-  - `?format=openwrt` & `?format=openwrt-install` — OpenWrt config and 1-click install script;
-  - `?country=DE,NL` — filter by country codes;
-  - `?mode=ru-direct` (or `antiblock`, `gaming`, `full`) — apply client routing preset.
+Use **Preview**, **URI Inspector**, **Headers** (Header Inspector), and **Core Config Diff** directly from the UI to verify every generated endpoint and header before distributing links.
+
+### 6.3. Bulk Create, Pagination & CSV/JSON Migration
+
+- **Pagination (`50 | 100 | All`)** on both `#subs` and `#inbounds`, backed by compact JSON storage on large stores.
+- **Bulk Create (`POST /api/subs/bulk-create`):** creates up to **1000** subscriptions at once with inbound selection and an `N × M <= 10,000` entry safety guard.
+- **Bulk Actions (`POST /api/subs/bulk-action`):** Shift-select checkboxes to batch `toggle`, `extend`, or `delete`.
+- **CSV / JSON Import (`POST /api/subs/import`):** migrate existing subscribers with a non-destructive **`Dry Run`** preview (`dry_run: true`).
 
 ---
 
-## 6. Step 5 — Relays, Cascades & Cross-Node Routing (`Outbounds`)
-
-If you want user traffic to enter **`Master`** and exit through **`Child`** (`Client → Master → Child → Internet`), or route specific domains/services through a chosen country, this works out of the box **without an access grant**.
+## 7. Step 6 — Relays, Cascades & `cluster-link-*` Service Tunnels
 
 ![Outbounds Pool & Latency Matrix](../images/en/08-outbounds-pool.png)
 
-### 7.1. Exporting a Child Inbound to `Master` `#outbounds`
+![Node Drawer & Cascade Controls](../images/en/23-node-drawer-cascade.png)
 
-Choose any of **three** workflows:
-
-1. **Directly from Inbounds (`#inbounds`):**
-   - Switch to the desired Child node in the top server bar.
-   - Click **`⇄ Outbound`** on the target inbound row (e.g. `VLESS + REALITY` on `NL`).
-   - `Master` automatically provisions the `cluster-link-<master_id>` service client on the Child and registers `node-<id>-inb-<inb_id>` in `Master` **Outbounds (`#outbounds`)**.
-2. **From Outbounds (`#outbounds`):**
-   - Click **From Personal Node**, pick the Child node and inbound, and confirm.
-3. **Automatically via Node Role (`#nodes`):**
-   - Open the node drawer/editor for a `managed_tachyon_node`, set role to **`relay`** or **`hybrid`**, and enable **Auto-create Outbounds on Master for active inbounds** (`auto_export_outbounds`).
-
-   ![Node Drawer & Cascade Controls](../images/en/23-node-drawer-cascade.png)
-
-### 7.2. Auto-Sync, Health Checks & Routing
-- **Parameter Auto-Sync:** Changing port, SNI, domain, or public key on a Child inbound updates the linked `OutboundRecord` on `Master` automatically on save or on the next 60-second sync tick.
-- **Latency Heat Matrix:** Click **Health Check** in `#outbounds` to measure RTT from `Master` to every Child relay.
-- **Balancers & Chains:** Combine exported Child outbounds into `urltest`, `selector`, or `chain` outbounds (see [Chapter 4](04-balancers-chain-and-routes.md)).
-- **Routing Rules (`#routes`):**
-  - Match domains / `.trs` rule-sets → route via a Child outbound or country balancer;
-  - Match `inbound` tags → bridge all traffic entering a specific `Master` inbound straight through a Child exit.
+Export any Child inbound as a `Master` outbound via **`⇄ Outbound`** in `#inbounds`, **From Personal Node** in `#outbounds`, or `auto_export_outbounds` on **`relay` / `hybrid`** nodes. `Master` creates a protected `cluster-link-<master_id>` client on the Child (badged `Master → Child · ∞`, excluded from normal user syncs and device caps) and auto-syncs port/SNI changes.
 
 ---
 
-## 7. Node Maintenance, `tachyon-core` Update Center & Troubleshooting
+## 8. Multi-Domain Profiles (`DomainRole`), `SubOnly`, CDN IP Pool, ECH & Split xHTTP
 
-### Node Maintenance & `tachyon-core` Update Center (`#modal-core-update`)
+Manage named domain profiles via `GET/POST /api/domains` and `PUT/DELETE /api/domains/:id`:
+- **`Direct`**, **`Cdn`**, **`CdnIpPool`** (expands a single inbound across clean Anycast/CDN IPs with latency/TLS probing via `POST /api/domains/:id/probe-cdn`), **`Worker`**, **`Relay`**.
+- **`SubOnly`**: dedicated subscription-only domains forced into local TLS termination (never conflicting with `REALITY` passthrough) where `/`, `/login`, `/redeem`, and `/api/*` strictly return `404` while `/sub/*`, `/static/feed/*`, and Covert Knock routes remain active.
+- **ECH & Split xHTTP:** enables `ech=1` / `tls.ech.enabled: true` and `extra={"downloadSettings":...}` / `transport.downloadSettings`.
 
-Keep both `Master` and every `Child` node synchronized and up to date directly from the UI (you can even update a Child's core or panel from `Master` by entering **Manage** mode and opening **Update Center**):
+---
 
-| Control / Action | Location / Trigger | Endpoint | Purpose & Behavior |
-| :--- | :--- | :--- | :--- |
-| **`Core: ...` / Tools → Update Center** | Topbar core status pill or Tools menu (`#modal-core-update`) | `GET /api/core/releases`, `POST /api/core/update` | Lists available `tachyon-core` releases (`0.6.9+`) and updates the engine binary in place. |
-| **Update Panel (`Self-Update`)** | Inside `#modal-core-update` | `GET /api/panel/releases`, `POST /api/panel/self-update` | Fetches `tachyon-ui` releases (`v0.4.14+`) and performs an atomic binary self-update. |
-| **Sync All / Sync Clients** | `#nodes` toolbar & card actions | `POST /api/nodes/sync`, `POST /api/nodes/{id}/sync-clients` | Pushes `clients`, `sub_configs` (HWID, device & IP limits), and deletions across linked Children. |
-| **Health Check (+ Auto-Clean)** | `#nodes` toolbar | `POST /api/nodes/health-check` | Probes node APIs/RTT and optionally cleans unreachable external entries (`auto_clean: true`). |
-| **Rotate Cluster API Token** | **Settings → Cluster API (`Node API Token`)** | `POST /api/settings/rotate-node-token` | Reissues the Child's Bearer token (remember to update it on `Master`). |
-| **Snapshots & Rollback** | **Tools → Snapshots** (`#modal-snapshots`) | `GET/POST /api/snapshots`, `POST /api/snapshots/restore` | Creates checkpoints before cluster upgrades and rolls back atomically on error. |
+## 9. RBAC (Operators & Resellers), Quotas, Scoped API Keys (`tyk_*`) & OpenAPI 3.1.0
+
+1. **Roles (`/api/operators`, `tachyon-panel ctl operators`):** `Owner` (full admin), `Operator` (managed panel operator), and `Reseller` (isolated to own `owner_id` subscriptions, `allowed_inbounds`, `allowed_nodes`, and subscription/traffic quotas enforced every 60 seconds).
+2. **Scoped API Keys (`/api/api-keys`):** `tyk_*` tokens stored as SHA-256 hashes with **`read_only`**, **`billing`**, or **`admin`** scopes (`X-API-Key: tyk_...` or `Authorization: Bearer tyk_...`).
+3. **OpenAPI 3.1.0 Spec:** served at **`GET /api/openapi.json`**.
+
+---
+
+## 10. Maintenance, Pre-Flight Core Validation & Snapshots
 
 ![Core & Panel Update Center Modal](../images/ui/en/ui-04-core-update-modal.png)
 
-### Why Does Adding a Server Prompt for an Access Grant?
-
-In practice this occurs for **four** reasons:
-
-1. **Outdated panel (`< v0.4.4`) or stale browser cache:**
-   - **Fix:** Upgrade `Master` (and `Child`) to **`v0.4.14`** and hard-refresh the browser (**`Ctrl+F5`**). Check that the Dashboard displays `Tachyon-UI v0.4.14`.
-2. **Clicked "Re-wrap Subscription (Reselling)" or "Subscriptions → Import External":**
-   - Those two buttons are strictly for third-party subscription reselling and always require an access grant.
-   - **Fix:** For your own `tachyon-ui` servers, always use **Nodes → Cluster Wizard** or **Nodes → Add Manually**.
-3. **Connection Mode set to `sub_url` or `manual_uris`:**
-   - **Fix:** Select **`Personal Managed Node (Master → Child API)`** (`managed_tachyon_node`, recommended) or **`Remote Tachyon-UI Subscription`** (`tachyon_node`).
-4. **Entered a `/sub/...` URL inside `managed_tachyon_node`:**
-   - `managed_tachyon_node` expects the **base panel URL** (e.g. `https://198.51.100.20:2053`, `https://[2001:db8::1]:2053`, or `https://de.example.com/adm-path`), never `/sub/tachyon-all`.
-
-### Other Common Errors & `v0.4.14` + `tachyon-core 0.6.9` Fixes
-
-| Symptom / Error | Cause | Fix |
-| :--- | :--- | :--- |
-| `Cannot add node to itself (matching instance_id)` | Attempting to add `Master` as its own Child, or cloning panel state with identical `instance_id` | Local `Master` inbounds do not belong in `#nodes` — they are already in `#inbounds` and `#subs`. If panel JSON was cloned across VPSs, remove `instance_id` on the Child and restart `tachyon-ui` to regenerate a unique ID. |
-| `HTTP 401` / `HTTP 403` during API test | Wrong `node_api_token` or missing `web_base_path` in Node URL | Re-copy `node_api_token` from **Settings → Cluster API Token** on the Child (or run **Cluster Wizard → Make Panel Child**). If the Child uses `web_base_path`, append it to the Node URL (e.g. `https://198.51.100.20:2053/adm-9x4k`). |
-| Connection timeout / `Offline` | Child panel port blocked by cloud or OS firewall | Allow the Child panel TCP port (`2053` or `443`) from `Master` and verify with `curl -kI https://198.51.100.20:2053/api/status` (or `curl -gkI https://[2001:db8::1]:2053/api/status` for IPv6). |
-| `TLS certificate not trusted` on Child | Self-signed cert without `tls_insecure` or mismatched `tls_cert_sha256` | Enable **Trust self-signed TLS** (`tls_insecure: true`) or update the 64-hex `tls_cert_sha256` fingerprint in the node settings / Cluster Wizard. |
-| `NaiveProxy` / `MASQUE`: `insecure is not supported` or cert mismatch | `NaiveProxy` strictly forbids `insecure: true` in `tachyon-core 0.6.9`, and `MASQUE` standard profile requires matching SAN/CA certs | Disable `NaiveProxy` / `MASQUE` on bare-IP servers, or bind a domain and issue a Let's Encrypt cert via **Setup Wizard → Domain & TLS** (see [10-naive.md](protocols/10-naive.md), [11-masque.md](protocols/11-masque.md)). |
-| `TewfAI` REALITY + QUIC fails on client | Client lacks `quic.tls` when connecting via QUIC to a REALITY inbound | Ensure `Master` and clients run `v0.4.14`+ (`sub_gen` auto-exports `quic.tls: { enabled: true, insecure: true, alpn: ["h3"] }`; see [01-tewfai.md](protocols/01-tewfai.md)). |
-| `MTProto`: `secret must be 32 hex characters` | Raw `ee...` / `dd...` prefixed secret passed manually to `tachyon-core 0.6.9` | Save via `tachyon-ui v0.4.14` (auto-normalizes secrets to 32 hex chars; see [15-mtproto.md](protocols/15-mtproto.md)). |
-| `Desync`: unknown field `udp_fake_packets` | Legacy field removed in `tachyon-core 0.6.9` strict schema | Re-save the outbound in `v0.4.14` (`udp_fake` + `quic_desync` + `udp_repeats`; see [24-desync.md](protocols/24-desync.md)). |
-| Child node is `Online`, but missing from subscription | Node checkbox unchecked in subscription, or node role is `relay` | Open **Subscriptions → Edit**, check the Child node under **Personal Cluster Nodes**, and verify the node role in `#nodes` is `direct` or `hybrid`. |
+Keep both `Master` and `Child` on **`tachyon-ui v0.4.23`** + **`tachyon-core 0.7.0-rc.1`**:
+- Create checkpoints before changes via **Tools → Snapshots** or `tachyon-panel ctl backup`.
+- On core apply/reload, `tachyon-ui` hashes `tachyon-core-config.json` with SHA-256 to skip redundant restarts and runs **pre-flight `tachyon-core check -c <tmp>`** before restarting the live core process.
 
 ---
 
-## 8. Final Readiness Checklist
+## 11. Troubleshooting: Why Is a Node Subscription Empty or Returning 404?
 
-1. `Master` and all `Child` nodes run `tachyon-ui v0.4.14`, `tachyon-core` is **Running**, and firewall ports are open.
-2. On bare-IP servers without a CA domain certificate, `NaiveProxy` and `MASQUE` are disabled (`VLESS + REALITY`, `TewfAI`, `Hysteria2`, `TUIC`, etc. are active).
-3. All personal Child servers are provisioned/connected as **`managed_tachyon_node`** with role `direct` or `hybrid`, show **Online**, and can be administered in-place via **Manage**.
-4. In **Subscriptions**, your subscription includes the local `Master` inbounds and checked Child nodes, with split `device_limit` / `ip_limit` configured and `clients` + `sub_configs` syncing cleanly.
-5. Any cross-server gateway relays are exported via `⇄ Outbound` (`cluster-link-*` showing `Master → Child · ∞`) and wired in **Routes**.
-6. Opening the unified subscription link in a client lists all selected countries and updates traffic quotas and `Online now: N IP` counters across the entire cluster.
+### Empty / 404 Node Subscription Checklist
+
+1. **Node role is `relay`:** `relay` nodes are gateway-only and are intentionally excluded from user subscriptions. Switch the node role to **`direct`** or **`hybrid`**.
+2. **`managed_nodes_explicit` excludes the node:** Open **Subscriptions → Edit → Nodes & Locations** and check both local inbounds and the target **Personal Cluster Nodes**.
+3. **Testing with bare `curl` while `sub_block_scanners` is enabled:** Scanner protection returns `404` for default `curl`/`wget` User-Agents. Always test with a supported client `User-Agent` and `-g` for IPv6:
+   ```bash
+   curl -sk -g -A "Happ/4.7.2" "https://[2001:db8::1]:2053/sub/<sub_id>?format=raw"
+   ```
+4. **Device limit (`device_limit`, e.g. `3/3`) or traffic/expiry exhausted:** Requests from an unregistered `x-hwid` / IP receive a single diagnostic dummy URI explaining the limit instead of server nodes. Clear old device slots in the subscription portal or **Devices & Limits**.
+5. **Querying `/sub/<id>` directly on a `Child` node:** Master-synced subscriptions (`synced_from_master = true`) are intentionally disabled on `Child` (`404`) — always give users the `Master` (or `SubOnly`) URL.
+6. **IPv6 misconfiguration:**
+   - Panel/core bound to `0.0.0.0` instead of `"::"` (set `listen_addr = "::"` and restart `tachyon-ui`).
+   - Node URL missing brackets (`https://[2001:db8::1]:2053`), `tls_insecure` disabled on self-signed HTTPS, `ip6tables`/`ufw` blocking the port, or missing IPv6 route between `Master` and `Child`.
+7. **Child has zero enabled non-loopback inbounds or pending sync:** Switch into **Manage** on the Child, confirm active inbounds listen on `0.0.0.0` or `::`, and click **`Sync` / `Sync Delta`**.
+
+### Other Common Errors
+
+| Symptom / Error | Cause | Fix |
+| :--- | :--- | :--- |
+| Access Grant prompt when adding your own server | Selected `sub_url` / `manual_uris` / Reselling, or entered `/sub/...` in `managed_tachyon_node` | Use **Cluster Wizard** or `managed_tachyon_node` / `tachyon_node` with base panel URL; hard-refresh browser (`Ctrl+F5`). |
+| `Cannot add node to itself (matching instance_id)` | Adding `Master` itself or cloned `tachyon-ui.json` | Do not add `Master` to `#nodes`; remove `instance_id` on cloned Child and restart `tachyon-ui`. |
+| `HTTP 401` / `HTTP 403` on cluster probe | Wrong `node_api_token` or missing `web_base_path` | Re-copy `node_api_token` from Child **Settings → Cluster API** and append Child `web_base_path` if configured. |
+| `NaiveProxy` / `MASQUE` cert error on bare-IP VPS | Domain + trusted CA cert required | Disable `NaiveProxy`/`MASQUE` on bare-IP hosts or bind a domain with Let's Encrypt. |
+| Admin panel returns `404` on a `SubOnly` domain | Intended `SubOnly` isolation | Use the main panel domain or IP:port for admin login; `SubOnly` serves subscription routes only. |
+
+---
+
+## 12. Final Readiness Checklist
+
+1. `Master` and all `Child` nodes run `tachyon-ui v0.4.23` + `tachyon-core 0.7.0-rc.1`, with `listen_addr = "::"` and IPv6 firewall rules open where IPv6 is used.
+2. With a domain: `SiteEngine` (or `decoy_upstream`), Let's Encrypt TLS, `Unified 443 Front`, and any `SubOnly` / CDN profiles are configured; on bare-IP servers `NaiveProxy` and `MASQUE` are disabled.
+3. All personal Child servers show **Online** (`pending_deltas = 0`), use `direct`/`hybrid` (or `relay` for gateways), and can be administered via **Manage**.
+4. Subscriptions select the desired `Master` inbounds and/or Child nodes (including `Child-Only`), enforce split `device_limit` / `ip_limit`, and pass **Preview**, **URI Inspector**, and `curl -sk -g -A "Happ/4.7.2"`.
+5. A backup (`tachyon-panel ctl backup`) is stored off-server and any operator/billing integrations use RBAC roles and `tyk_*` keys.
 
 ---
 

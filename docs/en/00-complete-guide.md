@@ -1,26 +1,26 @@
-# 0. Complete End-to-End Guide: From Fresh Server to Production (`v0.4.14`)
+# 0. Complete End-to-End Guide: From Fresh Server to Production (`v0.4.23`)
 
 [Русская версия](../ru/00-complete-guide.md) | [Back to Index](../../README.md)
 
-This master playbook walks you through **Tachyon-UI `v0.4.14`** from a clean Linux VPS to production across all five real-world deployment patterns—single stealth node, multi-node `Master → Child` cluster, Tachyon 2.0 home router, SmartDNS v2 / GeoHide for consoles and SmartTVs, and commercial Telegram Bot + Mini App automation—followed by an expanded visual screen index across chapters `01–11`.
+This master playbook walks you through **Tachyon-UI `v0.4.23`** (`tachyon-core 0.7.0-rc.1`) from a clean Linux VPS to production across all deployment patterns—single stealth node with **Domain Roles (`SubOnly`, `CdnIpPool`, ECH)** and **`decoy_upstream`**, multi-node **`Master ↔ Child`** cluster (with **Dual-Stack IPv6 `::`**, instant auto-sync & **Offline-First Delta Sync**), **RBAC & `tyk_*` Scoped API Keys**, Tachyon 2.0 router feeds, SmartDNS v2 / GeoHide, **Packet Strategy Fuzzer**, **AI Doctor v3.0**, and Telegram Bot + Mini App automation.
 
-> **Quick Reference Guides (`v0.4.14`):**
+> **Quick Reference Guides (`v0.4.23`):**
 > - **[Complete UI Reference: Every Tab, Modal & Button](11-ui-every-tab-and-button-guide.md)** — control-by-control reference across Topbar, Hotkeys, Themes, all 9 tabs, Wizards, and Service Modals.
 > - **[27-Protocol & Transport Reference Catalog](protocols/README.md)** — field mappings, TLS/REALITY rules, presets, firewall ports, and diagnostics for every protocol (`01..27`), including [01. TewFai](protocols/01-tewfai.md), [02. VLESS](protocols/02-vless.md), [24. Desync](protocols/24-desync.md), and [27. Balancers & Chain](protocols/27-balancers-and-chain.md).
 
-## What's New in `v0.4.14`
+## What's New in `v0.4.21–v0.4.23`
 
-- **Unified Master ↔ Child Cluster Management & 4-Step Wizard**: Control your entire fleet from a single Master browser tab using the persistent topbar/mobile switcher (`#topbar-node-switch`), the **Manage** button in `#nodes`, and transparent `/api/nodes/:id/proxy/*` forwarding with a live child context banner. Connecting or provisioning a node automatically promotes the local panel to `master` and the remote node to `child`. The new **4-step Cluster & Server Wizard** (`Tools → Cluster & Server Wizard` or `+ Connect Server Wizard...`) supports zero-touch **SSH Auto-Provisioning** (`--init-child`), probing/onboarding existing panels (`POST /api/cluster/probe`), and 1-click starter inbound creation (`POST /api/nodes/:id/proxy/inbounds/quick-preset`).
-- **End-to-End IPv6 & TLS Pinning**: Full IPv6 support across `install.sh` (`curl -6` fallback and bracketed `[ipv6]` URLs), SSH provisioning (`listen_ipv6: "::"`), cluster node URLs (`[ipv6]`), OpenWrt 1-click commands (`curl -g`), and self-signed HTTPS child connections via `tls_insecure` or strict 64-hex SHA-256 certificate pinning (`tls_cert_sha256`).
-- **Packet Strategy Fuzzer & AI Doctor v3.0**: Built-in **Packet Strategy Fuzzer** (`Tools → Packet Strategy Fuzzer`) benchmarks built-in, custom, and combinatorial `desync` DPI-bypass strategies inside isolated loopback `tachyon-core` sandboxes (Stage 0 baseline, Stage 1 TCP/TLS + pure-Rust SOCKS5 UDP probes, Stage 2 3x verification) and applies the winner in one click. **AI Doctor v3.0** (`Tools → AI Doctor v3.0`) runs **14 deterministic checks** across **6 subsystems** (`core`, `inbounds_tls`, `outbounds_routes`, `smart_dns`, `cluster`, `firewall`), performs verified 1-click fixes with automatic rollback, and includes an embedded RAG + optional LLM assistant chat with secret redaction.
-- **Independent HWID vs IP Limits & Theme-Aware Chart Legend**: Subscriptions now separate bound HWID slots (`device_limit`) from concurrent unique IPs (`ip_limit` + `ip_limit_explicit`) and synchronize both across `Master → Child` nodes; the Dashboard throughput chart legend uses theme-aware `--success` (Download), `--accent` (Upload), and `--text2` colors.
-- **TewFai REALITY Presets, SmartDNS DoH Router Hint & Strict Validation**: Includes curated [TewFai presets](protocols/01-tewfai.md) with automatic `quic.tls` export and `handover` rotation, `"Without https://"` DoH copy for Keenetic/OpenWrt, `desync` migration, and MTProto 32-hex secret normalization.
+- **RBAC, Quotas, `tyk_*` Scoped API Keys & OpenAPI 3.1.0:** `Owner`, `Operator`, and isolated `Reseller` roles with 60s traffic quota checks, `read_only`/`billing`/`admin` API keys (`X-API-Key`), `GET /api/openapi.json`, and the **`tachyon-panel ctl`** server CLI (`status`, `url`, `reset-pass`, `backup`, `restore`, `operators`, `menu`).
+- **Multi-Domain Profiles (`DomainRole`), `SubOnly`, `CdnIpPool` & `Decoy Reverse Proxy`:** `Direct`, `Cdn`, `CdnIpPool` (+ `probe-cdn`), `Worker`, `Relay`, strict HTTP-isolated **`SubOnly`** (`/` & `/api/*` → `404`), `decoy_upstream` HTTP reverse proxy, **ECH (`ech=1`)**, and **Split xHTTP (`downloadSettings`)**.
+- **Unified Cluster, Instant Auto-Sync, Offline-First Delta Sync & End-to-End IPv6 (`::`):** Instant client/`cached_remote_inbounds` sync on node save, SSH provision, and proxied Child inbound changes, delta tracking (`last_sync_seq`, `pending_delta_count`, `Sync Delta`), proper `[ipv6]:port` URL bracketing, and automatic `listen_addr = "::"` dual-stack setup.
+- **Child-Only Mode, Bulk Tools & Pre-Flight Core Validation:** Child-Only subscriptions (`inbound_ids: []`), `/sub/<id>/{auto,clash,singbox,wg,wireguard,raw,openwrt}` path suffixes, **Bulk Create (`<= 1000`)** + CSV/JSON migration (**`Dry Run`**), **Preview / URI Inspector / Core Config Diff**, and SHA-256 config skip + `tachyon-core check -c`.
+- **Packet Strategy Fuzzer, AI Doctor v3.0, Split HWID/IP Limits & Setup Wizard** across 16 themes without `backdrop-filter` overhead.
 
 ![Tachyon-UI Sign-In Screen](../images/en/01-login.png)
 
 ---
 
-## Reference Architecture (`v0.4.14`)
+## Reference Architecture (`v0.4.23`)
 
 ```mermaid
 flowchart LR
@@ -54,7 +54,7 @@ flowchart LR
 
 ### Playbook 2: Multi-Node Cluster (`Master → Child`)
 
-#### Quick Scenario: Unified Master ↔ Child Setup via the 4-Step Cluster & SSH Wizard (`v0.4.14`)
+#### Quick Scenario: Unified Master ↔ Child Setup via the 4-Step Cluster & SSH Wizard (`v0.4.23`)
 1. **Launch the Wizard**: On your primary panel, open **Tools → Cluster & Server Wizard** (or select `+ Connect Server Wizard...` in the topbar switcher `#topbar-node-switch`).
 2. **Step 1 — Pick a Scenario**: Choose **New clean VPS via SSH** (recommended), **Existing Tachyon-UI** (URL + Bearer token), **Promote to Master**, or **Configure as Child**. Adding a child server automatically promotes your primary panel to `master` and sets the remote panel to `child`.
 3. **Step 2 — Parameters**:
@@ -64,7 +64,7 @@ flowchart LR
 5. **Step 4 — Ready & Manage**: Optionally add a 1-click starter inbound (`POST /api/nodes/:id/proxy/inbounds/quick-preset`), then click **Manage Server** (`enterChildPanel`) or switch via `#topbar-node-switch` anytime. All `/api/*` actions on Dashboard, Inbounds, Outbounds, Routes, SmartDNS, and Settings transparently proxy through `/api/nodes/:id/proxy/*`, while the top context banner lets you restart the child core or return to Master in one click.
 
 #### Manual Onboarding & Cluster Outbound Export
-1. **Prepare `Child` Nodes (`01`, `05`)**: Install `tachyon-ui v0.4.14` on each secondary VPS (`198.51.100.20`, `203.0.113.30`, or `[2001:db8::20]`), or run `tachyon-ui --init-child` with `TACHYON_CLUSTER_TOKEN` to initialize Child mode offline, and copy the **Cluster API Token (`node_api_token`)** from **Settings**.
+1. **Prepare `Child` Nodes (`01`, `05`)**: Install `tachyon-ui v0.4.23` on each secondary VPS (`198.51.100.20`, `203.0.113.30`, or `[2001:db8::20]`), or run `tachyon-ui --init-child` with `TACHYON_CLUSTER_TOKEN` to initialize Child mode offline, and copy the **Cluster API Token (`node_api_token`)** from **Settings**.
 2. **Connect Children on `Master` (`05`, `07`)**: On `Master` (`panel.example.com`), open **Nodes (`#nodes`) → Add Location**, choose **`managed_tachyon_node` (`Master → Child API`)**, enter the Child panel base URL (IPv4, `[ipv6]`, or domain including any `web_base_path`) and `node_api_token`, configure `tls_insecure` or SHA-256 cert pinning if using HTTPS by IP, and pick a role (`direct`, `hybrid`, or `relay`).
 3. **Outbound Export & `cluster-link-*` (`05`, `04`)**: Enable **`auto_export_outbounds`** (or click `⇄ Outbound` from `#inbounds` when inspecting a Child). `Master` provisions a dedicated `cluster-link-<master_id>` service account on the Child (`Master → Child · ∞` badge, exempt from HWID/device limits) and registers `node-<id>-inb-<inb_id>` under **Outbounds (`#outbounds`)**.
 4. **Unified Subscription & `sub_configs` Sync (`03`, `07`)**: In **Subscriptions (`#subs`)**, check the desired local and managed Child nodes. Whenever you save, extend, disable, or rename (`old_sub_id`), `Master` pushes `sub_configs` metadata (`device_limit`, `ip_limit`, `ip_limit_explicit`, `strict_hwid`, `devices`, `start_on_first_use`, reset strategy) and client credentials to every Child, aggregates `up`/`down` traffic and live `Online now: N IP` counts, and cleans up deleted subscriptions cluster-wide.
@@ -98,7 +98,7 @@ flowchart LR
 
 ---
 
-## Complete Visual Screen Index (`v0.4.14`)
+## Complete Visual Screen Index (`v0.4.23`)
 
 | # | Screenshot | Screen / Feature | Chapter |
 | :---: | :--- | :--- | :--- |
